@@ -1,9 +1,10 @@
 """Explanation-layer types."""
 from __future__ import annotations
 
-from typing import Literal
+from enum import Enum
+from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class KBNote(BaseModel):
@@ -30,3 +31,42 @@ class Explanation(BaseModel):
     limitations: list[Statement] = Field(default_factory=list)
     used_fallback: bool = False
     verification_issues: list[str] = Field(default_factory=list)
+
+
+class ClaimType(str, Enum):
+    SUPPORT = "SUPPORT"          # why a detected signal may be meaningful
+    LIMITATION = "LIMITATION"    # why it may be unreliable, non-conclusive or have other explanations
+    BACKGROUND = "BACKGROUND"
+    METHOD = "METHOD"
+    DATASET = "DATASET"
+
+
+ResearchModality = Literal["visual", "temporal", "audio", "lipsync", "cross_modal", "multimodal", "xai"]
+DescriptionKey = Literal["visual.face_artifact", "temporal.instability", "audio.synthetic_speech", "lipsync.mismatch"]
+
+
+class ResearchClaim(BaseModel):
+    """One research finding from a paper (research_data/research_claims.jsonl). Context for model
+    evidence only: a claim is never evidence that a specific video is manipulated.
+    Every field must be present (nullable ones as null); unknown fields are rejected."""
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(min_length=1)
+    modality: ResearchModality
+    evidence_type: str = Field(min_length=1)
+    description_keys: list[DescriptionKey]   # Evidence.description_key values it may explain; [] = none
+    claim_type: ClaimType
+    source_text: str = Field(min_length=1)   # verbatim passage from the paper
+    claim: str = Field(min_length=1)         # faithful summary of source_text
+    realitics_interpretation: str = Field(min_length=1)
+    conditions: Optional[str]
+    datasets: list[str]
+    manipulation_types: list[str]
+    paper_title: str = Field(min_length=1)
+    authors: list[str] = Field(min_length=1)
+    year: Optional[int] = Field(ge=1900, le=2100)
+    venue: Optional[str]
+    section: Optional[str]
+    page: Optional[int] = Field(ge=1)        # 1-based PDF page index
+    doi: Optional[str]
+    source_url: Optional[str]

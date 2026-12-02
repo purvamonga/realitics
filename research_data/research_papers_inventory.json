@@ -1,0 +1,262 @@
+{
+  "page_convention": "Claim 'page' values are 1-based PDF page indices. printed_page = page + printed_page_offset where an offset is given.",
+  "papers": [
+    {
+      "paper_id": "p01",
+      "file": "2108.05080v4.pdf",
+      "title": "FakeAVCeleb: A Novel Audio-Video Multimodal Deepfake Dataset",
+      "authors": [
+        "Hasam Khalid",
+        "Shahroz Tariq",
+        "Minha Kim",
+        "Simon S. Woo"
+      ],
+      "year": 2021,
+      "venue": "arXiv preprint (arXiv:2108.05080v4 [cs.CV], 1 Mar 2022; PDF marked 'Preprint. Under review.')",
+      "doi": null,
+      "source_url": "https://arxiv.org/abs/2108.05080",
+      "primary_topic": "multimodal (audio-video deepfake dataset)",
+      "printed_page_offset": 0,
+      "metadata_notes": "Year taken from arXiv identifier 2108 (first version Aug 2021); this file is v4 dated 1 Mar 2022. Final publication venue not stated in the PDF. Dataset DOI 10.23056/FAKEAVCELEB_DASHLAB appears in the paper but is the dataset's DOI, not the paper's."
+    },
+    {
+      "paper_id": "p02",
+      "file": "2406.14176v3.pdf",
+      "title": "A Multi-Stream Fusion Approach with One-Class Learning for Audio-Visual Deepfake Detection",
+      "authors": [
+        "Kyungbok Lee",
+        "You Zhang",
+        "Zhiyao Duan"
+      ],
+      "year": 2024,
+      "venue": "arXiv preprint (arXiv:2406.14176v3 [cs.SD], 19 Aug 2024)",
+      "doi": null,
+      "source_url": "https://arxiv.org/abs/2406.14176",
+      "primary_topic": "multimodal / cross-modal (audio-visual detection, generalization, per-modality interpretability)",
+      "printed_page_offset": null,
+      "metadata_notes": "No peer-reviewed venue stated in the PDF. No printed page numbers; page = PDF page."
+    },
+    {
+      "paper_id": "p03",
+      "file": "Anshul_Intra-modal_and_Cross-modal_Synchronization_for_Audio-visual_Deepfake_Detection_and_Temporal_ICCV_2025_paper.pdf",
+      "title": "Intra-modal and Cross-modal Synchronization for Audio-visual Deepfake Detection and Temporal Localization",
+      "authors": [
+        "Ashutosh Anshul",
+        "Shreyas Gopal",
+        "Deepu Rajan",
+        "Eng Siong Chng"
+      ],
+      "year": 2025,
+      "venue": "IEEE/CVF International Conference on Computer Vision (ICCV), CVF Open Access version",
+      "doi": null,
+      "source_url": null,
+      "primary_topic": "lipsync / cross-modal synchronization; temporal localization",
+      "printed_page_offset": 13825,
+      "metadata_notes": "Year 2025 from the CVF file name and PDF metadata; the page text says only 'This ICCV paper'. DOI not printed in the PDF."
+    },
+    {
+      "paper_id": "p04",
+      "file": "Deepfake_Video_Detection_Using_Recurrent_Neural_Networks.pdf",
+      "title": "Deepfake Video Detection Using Recurrent Neural Networks",
+      "authors": [
+        "David Güera",
+        "Edward J. Delp"
+      ],
+      "year": 2018,
+      "venue": "2018 15th IEEE International Conference on Advanced Video and Signal Based Surveillance (AVSS)",
+      "doi": null,
+      "source_url": null,
+      "primary_topic": "temporal (CNN + LSTM)",
+      "printed_page_offset": null,
+      "metadata_notes": "Venue and year from PDF metadata (Subject field); DOI not printed in the PDF. IEEE Xplore download watermark on every page."
+    },
+    {
+      "paper_id": "p05",
+      "file": "Explainable_AI_for_Deepfake_Detection_A_Grad-CAM_Approach_to_Video_Forensics.pdf",
+      "title": "Explainable AI for Deepfake Detection: A Grad-CAM Approach to Video Forensics",
+      "authors": [
+        "Jaya Lakshmi Narayana Budati",
+        "Aruna Bharathi Jadam",
+        "Rajyalakshmi Malleboyina"
+      ],
+      "year": 2025,
+      "venue": "2025 6th International Conference for Emerging Technology (INCET), Karnataka, India",
+      "doi": "10.1109/INCET64471.2025.11140952",
+      "source_url": "https://doi.org/10.1109/INCET64471.2025.11140952",
+      "primary_topic": "xai (Grad-CAM) with visual/temporal detector",
+      "printed_page_offset": 0,
+      "metadata_notes": "DOI printed in page 1 footer."
+    },
+    {
+      "paper_id": "p06",
+      "file": "Li_Exposing_DeepFake_Videos_By_Detecting_Face_Warping_Artifacts_CVPRW_2019_paper.pdf",
+      "title": "Exposing DeepFake Videos By Detecting Face Warping Artifacts",
+      "authors": [
+        "Yuezun Li",
+        "Siwei Lyu"
+      ],
+      "year": 2019,
+      "venue": "IEEE Conference on Computer Vision and Pattern Recognition Workshops (CVPRW)",
+      "doi": null,
+      "source_url": null,
+      "primary_topic": "visual (face warping artifacts)",
+      "printed_page_offset": 45,
+      "metadata_notes": "Year 2019 from the CVF file name; venue from PDF metadata. DOI not printed."
+    },
+    {
+      "paper_id": "p07",
+      "file": "Oorloff_AVFF_Audio-Visual_Feature_Fusion_for_Video_Deepfake_Detection_CVPR_2024_paper.pdf",
+      "title": "AVFF: Audio-Visual Feature Fusion for Video Deepfake Detection",
+      "authors": [
+        "Trevine Oorloff",
+        "Surya Koppisetti",
+        "Nicolò Bonettini",
+        "Divyaraj Solanki",
+        "Ben Colman",
+        "Yaser Yacoob",
+        "Ali Shahriyari",
+        "Gaurav Bharaj"
+      ],
+      "year": 2024,
+      "venue": "IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR), CVF Open Access version",
+      "doi": null,
+      "source_url": null,
+      "primary_topic": "cross-modal (audio-visual correspondence)",
+      "printed_page_offset": 27101,
+      "metadata_notes": "Year 2024 from the CVF file name. DOI not printed."
+    },
+    {
+      "paper_id": "p08",
+      "file": "Rossler_FaceForensics_Learning_to_Detect_Manipulated_Facial_Images_ICCV_2019_paper.pdf",
+      "title": "FaceForensics++: Learning to Detect Manipulated Facial Images",
+      "authors": [
+        "Andreas Rössler",
+        "Davide Cozzolino",
+        "Luisa Verdoliva",
+        "Christian Riess",
+        "Justus Thies",
+        "Matthias Nießner"
+      ],
+      "year": 2019,
+      "venue": "IEEE/CVF International Conference on Computer Vision (ICCV), CVF Open Access version",
+      "doi": null,
+      "source_url": null,
+      "primary_topic": "visual (dataset + XceptionNet baseline, compression)",
+      "printed_page_offset": 0,
+      "metadata_notes": "Year 2019 from the CVF file name. DOI not printed. Benchmark and code URLs printed: kaldir.vc.in.tum.de/faceforensics_benchmark, github.com/ondyari/FaceForensics."
+    },
+    {
+      "paper_id": "p09",
+      "file": "Sabir_Recurrent_Convolutional_Strategies_for_Face_Manipulation_Detection_in_Videos_CVPRW_2019_paper.pdf",
+      "title": "Recurrent Convolutional Strategies for Face Manipulation Detection in Videos",
+      "authors": [
+        "Ekraam Sabir",
+        "Jiaxin Cheng",
+        "Ayush Jaiswal",
+        "Wael AbdAlmageed",
+        "Iacopo Masi",
+        "Prem Natarajan"
+      ],
+      "year": 2019,
+      "venue": "IEEE Conference on Computer Vision and Pattern Recognition Workshops (CVPRW)",
+      "doi": null,
+      "source_url": null,
+      "primary_topic": "temporal (recurrent convolutional, bidirectional)",
+      "printed_page_offset": 79,
+      "metadata_notes": "Year 2019 from the CVF file name. DOI not printed."
+    },
+    {
+      "paper_id": "p10",
+      "file": "Zhou_Joint_Audio-Visual_Deepfake_Detection_ICCV_2021_paper.pdf",
+      "title": "Joint Audio-Visual Deepfake Detection",
+      "authors": [
+        "Yipin Zhou",
+        "Ser-Nam Lim"
+      ],
+      "year": 2021,
+      "venue": "IEEE/CVF International Conference on Computer Vision (ICCV)",
+      "doi": null,
+      "source_url": null,
+      "primary_topic": "cross-modal (audio-visual synchronization) + audio",
+      "printed_page_offset": 14799,
+      "metadata_notes": "Year 2021 from the CVF file name. DOI not printed."
+    },
+    {
+      "paper_id": "p11",
+      "file": "yamagishi21_asvspoof.pdf",
+      "title": "ASVspoof 2021: accelerating progress in spoofed and deepfake speech detection",
+      "authors": [
+        "Junichi Yamagishi",
+        "Xin Wang",
+        "Massimiliano Todisco",
+        "Md Sahidullah",
+        "Jose Patino",
+        "Andreas Nautsch",
+        "Xuechen Liu",
+        "Kong Aik Lee",
+        "Tomi Kinnunen",
+        "Nicholas Evans",
+        "Héctor Delgado"
+      ],
+      "year": 2021,
+      "venue": "2021 Edition of the Automatic Speaker Verification and Spoofing Countermeasures Challenge (ASVspoof 2021 Workshop), Online",
+      "doi": "10.21437/ASVSPOOF.2021-8",
+      "source_url": "https://doi.org/10.21437/ASVSPOOF.2021-8",
+      "primary_topic": "audio (spoofed / deepfake speech detection)",
+      "printed_page_offset": 46,
+      "metadata_notes": "DOI printed on page 1."
+    },
+    {
+      "paper_id": "p12",
+      "file": "Mel-Spectrogram_Image-Based_End-to-End_Audio_Deepfake_Detection_Under_Channel-Mismatched_Conditions.pdf",
+      "title": "Mel-Spectrogram Image-Based End-to-End Audio Deepfake Detection Under Channel-Mismatched Conditions",
+      "authors": [
+        "Abderrahim Fathan",
+        "Jahangir Alam",
+        "Woo Hyun Kang"
+      ],
+      "year": 2022,
+      "venue": "2022 IEEE International Conference on Multimedia and Expo (ICME)",
+      "doi": "10.1109/ICME52920.2022.9859621",
+      "source_url": "https://doi.org/10.1109/ICME52920.2022.9859621",
+      "primary_topic": "audio (Mel-spectrogram 2D-CNN; codec/channel mismatch)",
+      "printed_page_offset": null,
+      "metadata_notes": "DOI printed in page 1 footer. No printed page numbers. Code URL printed: github.com/osrlpaper/spoofAugment."
+    },
+    {
+      "paper_id": "p13",
+      "file": "1-s2.0-S2214212624000231-main.pdf",
+      "title": "An explainable deepfake of speech detection method with spectrograms and waveforms",
+      "authors": [
+        "Ning Yu",
+        "Long Chen",
+        "Tao Leng",
+        "Zigang Chen",
+        "Xiaoyin Yi"
+      ],
+      "year": 2024,
+      "venue": "Journal of Information Security and Applications, vol. 81, 103720",
+      "doi": "10.1016/j.jisa.2024.103720",
+      "source_url": "https://doi.org/10.1016/j.jisa.2024.103720",
+      "primary_topic": "xai / audio (SHAP on waveform + spectrogram spoof detector)",
+      "printed_page_offset": 0,
+      "metadata_notes": "DOI printed on page 1. The file name gives no title; the title is from page 1."
+    },
+    {
+      "paper_id": "p14",
+      "file": "1969_Towards_generalizing_deep.pdf",
+      "title": "Towards generalizing deep-audio fake detection networks",
+      "authors": [
+        "Konstantin Gasenzer",
+        "Moritz Wolter"
+      ],
+      "year": 2024,
+      "venue": "Transactions on Machine Learning Research (TMLR), 04/2024",
+      "doi": null,
+      "source_url": "https://openreview.net/forum?id=RGewtLtvHz",
+      "primary_topic": "audio (generalization to unseen vocoders; frequency artifacts; attribution)",
+      "printed_page_offset": 0,
+      "metadata_notes": "Venue and month from the page header; OpenReview URL printed on page 1. No DOI printed. The PDF has 24 pages; the body was read to the References heading and the appendix was not reviewed."
+    }
+  ]
+}
