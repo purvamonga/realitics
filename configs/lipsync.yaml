@@ -1,0 +1,24 @@
+# Lip-sync analyzer. Model-defining values (crop 0.65, 96 px, 5 frames, 16 mel steps, offsets +-15)
+# come from the SyncNet fine-tuning notebook and must not be changed without retraining.
+checkpoint: models/syncnet_finetuned_best.zip     # a torch state_dict file (the .zip is the torch file itself)
+wav2lip_repo: /kaggle/temp/Wav2Lip                # git clone --depth 1 https://github.com/Rudrabha/Wav2Lip.git (credit Wav2Lip)
+device: auto
+profile: sync                                     # crop profile from configs/faces.yaml (UNCALIBRATED, see Q13)
+crop_fraction: 0.65
+face_size: 96
+win_frames: 5
+mel_steps: 16
+max_offset: 15
+# --- analysis policy (tunable) ---
+window_stride_s: 0.5
+max_windows: 120
+windows_per_batch: 8
+segment_s: 2.0
+min_windows_per_segment: 3
+full_reliability_windows: 40
+speech_rms_threshold: 0.01          # UNCALIBRATED: windows quieter than this are skipped (silence is not a mismatch)
+# A segment is reported as a mismatch when its sync confidence is below this value.
+# null = not set: scores are still produced, but no mismatch evidence is emitted and the status is DEGRADED.
+# Choose it on the VALIDATION split (plan Phase 5), then set threshold_calibrated: true.
+mismatch_confidence_threshold: null
+threshold_calibrated: false

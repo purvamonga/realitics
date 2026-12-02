@@ -1,0 +1,16 @@
+# Copy over configs/explain.yaml to use an LLM writer. No provider is assumed.
+# Fill in an OpenAI-compatible endpoint that offers a FREE open-model tier.
+# The key is read from the environment variable named below (on Kaggle: Add-ons > Secrets).
+kb_dir: knowledge_base
+templates: configs/explain_templates.yaml
+retriever:
+  name: keyword
+  top_k_per_evidence: 2
+generator:
+  name: llm
+  base_url: "https://<provider-host>/v1"     # TODO(user): provider chosen by the user
+  model: "<open-model-name>"                  # TODO(user)
+  api_key_env: "EXPLAIN_LLM_API_KEY"
+  timeout_s: 30
+verifier:
+  banned_phrases: ["is fake", "is real", "proves", "definitely", "certainly", "guaranteed"]

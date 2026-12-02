@@ -1,0 +1,10 @@
+# Explanation layer config. Swap components by name; no code changes needed.
+kb_dir: knowledge_base
+templates: configs/explain_templates.yaml
+retriever:
+  name: keyword        # registered in realitics.explain.retriever.RETRIEVERS
+  top_k_per_evidence: 2
+generator:
+  name: template       # registered in realitics.explain.generator.GENERATORS
+verifier:
+  banned_phrases: ["is fake", "is real", "proves", "definitely", "certainly", "guaranteed"]
