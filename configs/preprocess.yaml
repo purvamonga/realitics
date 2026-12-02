@@ -1,0 +1,16 @@
+# Preprocessing policy. Change values here, not in code.
+frames:
+  mode: target_fps        # all | every_nth | target_fps | uniform_count
+  value: 5                # target_fps: frames per second; every_nth: N; uniform_count: K.  (ignored for "all")
+  max_frames: 300         # sampled frames are thinned evenly beyond this
+  # NOTE: this is the sampling for per-frame visual analysis. Lip-sync and temporal analyzers
+  # need consecutive frames at native fps and read them from the FrameSource directly.
+audio:
+  sample_rate: 16000      # matches the audio CNN (stored in its checkpoint) and the SyncNet notebook
+  channels: 1
+  segment_length_s: 3.0   # = audio CNN chunk_duration stored in its checkpoint
+  segment_hop_s: 3.0      # PLACEHOLDER: not stored in the checkpoint; confirm from the audio notebook
+  min_last_segment_s: 1.0 # a shorter trailing remainder is dropped; a longer one is kept and flagged partial
+  av_duration_tolerance_s: 0.5
+ffmpeg_bin: ffmpeg
+ffmpeg_timeout_s: 300

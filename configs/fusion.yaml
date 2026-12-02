@@ -1,0 +1,14 @@
+# Aggregation (stage 6) and decision (stage 8) policy.
+aggregation:
+  merge_gap_s: 1.0            # evidence of the same kind closer than this is shown as one timeline event
+decision:
+  # Verdicts are impossible until thresholds are chosen on the VALIDATION split and frozen (guardrail 11-12).
+  thresholds_frozen: false
+  fake_threshold: 0.7         # PLACEHOLDER: calibrated score >= this votes FAKE
+  real_threshold: 0.3         # PLACEHOLDER: calibrated score <= this votes REAL
+  min_reliability: 0.3        # a modality less reliable than this cannot vote
+  min_usable_modalities: 2
+  min_agreeing_for_fake: 2
+  min_agreeing_for_real: 2
+  uncertain_if_multiple_faces_for_real: true
+  expected_modalities: [visual, temporal, audio, lipsync]

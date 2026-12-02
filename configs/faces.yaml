@@ -1,0 +1,29 @@
+# Face stage policy. Thresholds marked UNCALIBRATED are placeholders to be tuned on data.
+detector:
+  name: haar               # haar (no download) | yunet (needs model_path to a YuNet ONNX file). Recommended: yunet.
+  scale_factor: 1.1        # haar only
+  min_neighbors: 5         # haar only
+  min_size: 40             # haar only, pixels
+  model_path: ""           # yunet only
+  score_threshold: 0.7     # yunet only
+  nms_threshold: 0.3       # yunet only
+  top_k: 20                # yunet only
+tracking:
+  iou_threshold: 0.3
+  max_gap_s: 1.0           # a track survives this long without a detection
+  min_track_detections: 2  # shorter tracks are treated as detector noise
+  smooth_alpha: 1.0        # 1.0 = no smoothing. <1 smooths boxes; this can hide real instability, so off by default
+selection:
+  min_track_coverage: 0.2  # a track must appear in this fraction of sampled frames to count
+  ambiguity_coverage: 0.3  # a second track this prominent makes the video "multiple faces"
+quality:                   # these flag unreliable faces; they are NOT evidence of manipulation. UNCALIBRATED
+  min_face_px: 48
+  min_blur: 20.0           # variance of the Laplacian on the normalised face crop
+  min_brightness: 30
+  max_brightness: 230
+  max_abs_roll_deg: 35
+  max_abs_yaw_proxy: 0.5   # landmark-based; only when the detector provides landmarks
+  measure_size: 112        # crop size on which blur/brightness are measured
+profiles:                  # crop recipes. Analyzers pick one by name.
+  visual: {margin: 0.3, size: 224, square: true}   # UNCALIBRATED: depends on the visual detector chosen
+  sync:   {margin: 0.3, size: 224, square: true}   # UNCALIBRATED: must match how the FakeAVCeleb 224x224 clips are framed

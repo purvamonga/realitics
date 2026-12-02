@@ -1,0 +1,19 @@
+# model weights and data: large, and the SyncNet weights derive from Wav2Lip (research use). Share via Kaggle datasets.
+models/*
+!models/README.md
+data/
+*.mp4
+*.wav
+*.npy
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+# outputs and secrets
+work/
+out/
+.env
+*.key

@@ -1,0 +1,8 @@
+# One template per Evidence.description_key. Only these fields may be used:
+# modality, type, t_start, t_end, duration, measured_value, threshold, confidence_text, source_model
+default: "{modality} analysis ({source_model}) measured {type} = {measured_value} from {t_start} s to {t_end} s; {confidence_text}."
+templates:
+  visual.face_artifact: "Facial-region artifacts consistent with manipulation were scored {measured_value} between {t_start} s and {t_end} s ({source_model}; {confidence_text})."
+  temporal.instability: "Facial appearance or movement was unstable over {duration} s, from {t_start} s to {t_end} s (anomaly score {measured_value}; {source_model}; {confidence_text})."
+  audio.synthetic_speech: "Acoustic patterns associated with synthetic speech were scored {measured_value} from {t_start} s to {t_end} s ({source_model}; {confidence_text})."
+  lipsync.mismatch: "Mouth movement and speech audio agreed poorly from {t_start} s to {t_end} s (sync score {measured_value}; {source_model}; {confidence_text})."

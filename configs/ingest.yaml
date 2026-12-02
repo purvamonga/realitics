@@ -1,0 +1,11 @@
+# Ingestion policy. Change values here, not in code.
+allowed_extensions: [".mp4", ".mov", ".avi", ".mkv", ".webm"]
+max_size_mb: 500
+min_duration_s: 1.0          # shorter clips are accepted but flagged: results will be unreliable
+warn_duration_s: 3.0         # below this, add a "short clip" warning
+max_duration_s: 600
+min_width: 64
+min_height: 64
+warn_width: 224              # below this, add a low-resolution warning
+ffprobe_bin: ffprobe
+ffprobe_timeout_s: 30
