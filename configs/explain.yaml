@@ -6,5 +6,9 @@ retriever:
   top_k_per_evidence: 2
 generator:
   name: template       # registered in realitics.explain.generator.GENERATORS
+research:            # research-paper context (optional; remove this section to disable)
+  claims: research_data/research_claims.jsonl
+  max_support: 3
+  max_limitation: 3
 verifier:
   banned_phrases: ["is fake", "is real", "proves", "definitely", "certainly", "guaranteed"]

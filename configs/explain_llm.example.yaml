@@ -12,5 +12,9 @@ generator:
   model: "<open-model-name>"                  # TODO(user)
   api_key_env: "EXPLAIN_LLM_API_KEY"
   timeout_s: 30
+research:            # research-paper context (optional; remove this section to disable)
+  claims: research_data/research_claims.jsonl
+  max_support: 3
+  max_limitation: 3
 verifier:
   banned_phrases: ["is fake", "is real", "proves", "definitely", "certainly", "guaranteed"]

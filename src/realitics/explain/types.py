@@ -18,9 +18,10 @@ class KBNote(BaseModel):
 
 class Statement(BaseModel):
     text: str
-    kind: Literal["finding", "background", "limitation"]
-    evidence_ids: list[str] = Field(default_factory=list)
+    kind: Literal["finding", "background", "limitation", "research_support", "research_limitation"]
+    evidence_ids: list[str] = Field(default_factory=list)   # for research_*: the evidence this context is for
     kb_ids: list[str] = Field(default_factory=list)
+    research_ids: list[str] = Field(default_factory=list)   # research_*: exactly one ResearchClaim id
 
 
 class Explanation(BaseModel):
@@ -31,6 +32,11 @@ class Explanation(BaseModel):
     limitations: list[Statement] = Field(default_factory=list)
     used_fallback: bool = False
     verification_issues: list[str] = Field(default_factory=list)
+    # Research context: separate from model evidence, never a vote, never changes scores or the decision.
+    research_support: list[Statement] = Field(default_factory=list)
+    research_limitations: list[Statement] = Field(default_factory=list)
+    research_references: list["ResearchClaim"] = Field(default_factory=list)   # provenance of cited claims
+    research_notes: list[str] = Field(default_factory=list)                    # e.g. research unavailable
 
 
 class ClaimType(str, Enum):
@@ -113,3 +119,6 @@ class SelectedResearchContext(BaseModel):
     support_candidates: int = 0
     limitation_candidates: int = 0
     unmapped_reason: Optional[str] = None
+
+
+Explanation.model_rebuild()      # resolves the forward reference to ResearchClaim

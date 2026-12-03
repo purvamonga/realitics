@@ -3,11 +3,13 @@ numbers match the cited evidence."""
 from __future__ import annotations
 
 import re
+from typing import Optional
 
 from ..schemas import Evidence
-from .types import KBNote, Statement
+from .types import ClaimType, KBNote, ResearchClaim, Statement
 
 _NUM = re.compile(r"\d+(?:\.\d+)?")
+_RESEARCH_KIND = {"research_support": ClaimType.SUPPORT, "research_limitation": ClaimType.LIMITATION}
 
 
 def _candidates(e: Evidence) -> list[float]:
@@ -20,16 +22,55 @@ def _supported(token: str, cands: list[float]) -> bool:
     return any(abs(round(c, d) - float(token)) < 1e-9 for c in cands)
 
 
+def _research_problems(s: Statement, ev: dict, research: Optional[dict[str, ResearchClaim]],
+                       eligible: Optional[dict[str, set[str]]], banned_phrases: list[str]) -> list[str]:
+    """A research statement must quote exactly one known claim verbatim (so it can add no model/video
+    facts or numbers), match that claim's type, and be eligible for every evidence item it is attached to."""
+    if research is None:
+        return ["research statement but no research knowledge base is loaded"]
+    low = s.text.lower()                       # whole-word match: verbatim research may say e.g. "is faked"
+    problems = [f"banned phrase '{p}'" for p in banned_phrases if re.search(rf"\b{re.escape(p)}\b", low)]
+    if s.kb_ids:
+        problems.append("research statement cites a knowledge-base note")
+    if len(s.research_ids) != 1:
+        return problems + [f"research statement must cite exactly one research claim, cites {len(s.research_ids)}"]
+    rid = s.research_ids[0]
+    claim = research.get(rid)
+    if claim is None:
+        return problems + [f"unknown research id {rid}"]
+    if claim.claim_type is not _RESEARCH_KIND[s.kind]:
+        problems.append(f"{s.kind} cites a {claim.claim_type.value} claim {rid}")
+    if s.text != claim.claim:
+        problems.append(f"text differs from cited research claim {rid}")
+    if not s.evidence_ids:
+        problems.append("research statement is not attached to any evidence")
+    for x in s.evidence_ids:
+        if x not in ev:
+            problems.append(f"unknown evidence id {x}")
+        elif eligible is not None and rid not in eligible.get(x, set()):
+            problems.append(f"research claim {rid} was not retrieved for evidence {x}")
+    return problems
+
+
 def verify(statements: list[Statement], evidence: list[Evidence], notes: list[KBNote],
-           banned_phrases: list[str]) -> dict[int, list[str]]:
-    """Return {statement_index: [issues]} for statements that fail."""
+           banned_phrases: list[str], research: Optional[dict[str, ResearchClaim]] = None,
+           eligible: Optional[dict[str, set[str]]] = None) -> dict[int, list[str]]:
+    """Return {statement_index: [issues]} for statements that fail.
+    research: ResearchClaims by id; eligible: evidence id -> ids of claims retrieved for it."""
     ev = {e.id: e for e in evidence}
     kb = {n.id: n for n in notes}
     issues: dict[int, list[str]] = {}
     for i, s in enumerate(statements):
         problems: list[str] = []
         low = s.text.lower()
+        if s.kind in _RESEARCH_KIND:
+            problems = _research_problems(s, ev, research, eligible, banned_phrases)
+            if problems:
+                issues[i] = problems
+            continue
         problems += [f"banned phrase '{p}'" for p in banned_phrases if p in low]
+        if s.research_ids:
+            problems.append(f"{s.kind} statement cites a research claim")
         if s.kind == "finding":
             if not s.evidence_ids:
                 problems.append("finding cites no evidence")
