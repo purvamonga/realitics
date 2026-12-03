@@ -107,7 +107,7 @@ def test_no_duplicate_claim_ids_in_a_context(retriever, evidence):
 def test_retrieve_all_covers_every_evidence_item(retriever):
     ev = [e for r in from_inference_output(SAMPLE) for e in r.evidence]
     out = retriever.retrieve_all(ev)
-    assert list(out) == [e.id for e in ev] and len(out) == 7    # 1 visual-temporal + 5 audio segments + 1 sync
+    assert list(out) == [e.id for e in ev] and len(out) == 8    # visual-temporal, audio summary + 5 segments, sync
 
 
 def test_duplicate_claim_ids_are_rejected():

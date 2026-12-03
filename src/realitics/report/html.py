@@ -5,6 +5,7 @@ from __future__ import annotations
 import html
 import json
 
+from ..schemas import Modality
 from .types import ForensicReport
 
 E = html.escape
@@ -21,13 +22,34 @@ def _t(s: float) -> str:
     return f"{int(s // 60):02d}:{s % 60:06.3f}"
 
 
+STRENGTH_LABEL = {"measured": "measured result", "stated": "authors' statement",
+                  "weak": "premise, future work or second-hand"}
+
+
 def _research(r: ForensicReport) -> str:
     """Research context and references. Statements are grouped by the evidence they apply to and cite [n]."""
     ex, num = r.explanation, {x.claim_id: c.number for c in r.research_citations for x in c.claims}
+    claims = {c.id: c for c in ex.research_references}
+
+    def basis(rid: str) -> str:
+        """The research behind an interpretation: the claim, its source strength, conditions and datasets."""
+        c = claims.get(rid)
+        if c is None:
+            return ""
+        bits = [f"Research basis [{num.get(rid, '?')}]"
+                + (f" ({STRENGTH_LABEL[ex.research_strength[rid]]})" if rid in ex.research_strength else "")
+                + f": {c.claim}"]
+        if c.conditions:
+            bits.append(f"Conditions: {c.conditions}")
+        if c.datasets:
+            bits.append(f"Datasets: {', '.join(c.datasets)}")
+        return "<br><span class=muted>" + E(" ".join(b if b.endswith(".") else b + "." for b in bits)) + "</span>"
+
     p = []
     if ex.research_support or ex.research_limitations:
         p.append("<h2>Research context</h2><p class=muted>Published findings about these kinds of measurements. "
-                 "This is context, not evidence about this video, and it does not change the assessment or scores.</p>")
+                 "This is context, not evidence about this video, and it does not change the assessment or scores. "
+                 "Benchmark results describe the cited studies, not the performance of the Realitics models.</p>")
         for title, items in (("Research support", ex.research_support), ("Research limitations", ex.research_limitations)):
             if not items:
                 continue
@@ -38,7 +60,7 @@ def _research(r: ForensicReport) -> str:
             for eids, stmts in groups.items():
                 p.append(f"<p class=muted>Applies to: {E(', '.join(eids))}</p><ul>" + "".join(
                     f"<li>{E(s.text)} <span class=muted>[{', '.join(str(num[x]) for x in s.research_ids if x in num)}]</span>"
-                    for s in stmts) + "</ul>")
+                    + "".join(basis(x) for x in s.research_ids) for s in stmts) + "</ul>")
     for n in ex.research_notes:
         p.append(f"<p class=muted>Research note: {E(n)}</p>")
     if r.research_citations:
@@ -78,7 +100,11 @@ def render_html(r: ForensicReport) -> str:
                  f"<td>{'' if x.raw_score is None else f'{x.raw_score:.3f}'}"
                  f"<td>{E(x.status_reason or '')}<br><span class=muted>{E(x.score_semantics or '')}</span>")
     for m in r.modalities_not_run:
-        p.append(f"<tr><td>{E(m.value)}<td>NOT RUN<td><td><td class=muted>not implemented or not requested")
+        combined = (m in (Modality.VISUAL, Modality.TEMPORAL)
+                    and any(x.modality is Modality.VISUAL_TEMPORAL for x in r.modality_results))
+        note = ("not reported separately: covered only by the combined visual_temporal result" if combined
+                else "not implemented or not requested")
+        p.append(f"<tr><td>{E(m.value)}<td>NOT RUN<td><td><td class=muted>{note}")
     p.append("</table><h2>Evidence timeline</h2>")
     if r.timeline:
         p.append("<table><tr><th>Time<th>Modality<th>Finding<th>Values<th>Evidence")

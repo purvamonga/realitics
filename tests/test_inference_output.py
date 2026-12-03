@@ -51,10 +51,11 @@ def test_visual_temporal_stays_combined_and_is_never_split(data):
 def test_audio_segments_are_localized_evidence(data):
     a = by(from_inference_output(data))[Modality.AUDIO]
     segs = SAMPLE["audio"]["segments"]
-    assert [(e.t_start, e.t_end, e.measured_value) for e in a.evidence] == [(s["start"], s["end"], s["fake_score"])
-                                                                         for s in segs]
+    seg_ev = [e for e in a.evidence if e.type == "segment_fake_score"]
+    assert [(e.t_start, e.t_end, e.measured_value) for e in seg_ev] == [(s["start"], s["end"], s["fake_score"])
+                                                                      for s in segs]
     assert {e.description_key for e in a.evidence} == {"audio.synthetic_speech"}
-    assert len({e.id for e in a.evidence}) == 5
+    assert len({e.id for e in a.evidence}) == 6
     assert a.details["highest_scoring_segment"] == SAMPLE["audio"]["highest_scoring_segment"]
     assert a.details["fake_score_median"] == SAMPLE["audio"]["fake_score_median"]
 
@@ -74,7 +75,8 @@ def test_sync_measurements_are_preserved_without_a_mismatch_claim(data):
 
 def test_upstream_conclusions_are_not_turned_into_evidence(data):
     text = json.dumps([e.model_dump() for r in from_inference_output(data) for e in r.evidence])
-    assert "authentic" not in text and "LIKELY_REAL" not in text and "suspicious" not in text
+    assert "authentic" not in text and "LIKELY_REAL" not in text and "No significant" not in text
+    assert "MODERATE" not in text and '"low"' not in text                      # upstream labels stay out of evidence
 
 
 @pytest.mark.parametrize("change, reason", [
@@ -112,3 +114,27 @@ def test_results_flow_through_aggregation_and_cannot_vote(data):
     d = decide(results, DecisionConfig(thresholds_frozen=True))
     assert d.label.value == "UNCERTAIN" and d.modalities_used == []
     assert any("visual: not analyzed" in r for r in d.uncertainty_reasons)
+
+
+def test_audio_summary_evidence_carries_overall_measurements(data):
+    a = by(from_inference_output(data))[Modality.AUDIO]
+    summary = a.evidence[0]
+    assert (summary.id, summary.type, summary.measured_value) == ("audio-summary", "mean_fake_score",
+                                                                 SAMPLE["audio"]["fake_score"])
+    assert (summary.t_start, summary.t_end) == (0.0, 15.0)
+    assert summary.raw_refs == {k: SAMPLE["audio"][k] for k in ("fake_score_median", "segments_analyzed",
+                                                                 "segments_suspicious", "highest_scoring_segment")}
+
+
+def test_visual_face_gaps_are_interior_gaps_between_detections(data):
+    [e] = by(from_inference_output(data))[Modality.VISUAL_TEMPORAL].evidence
+    ts = SAMPLE["visual_temporal"]["timestamps"]
+    assert e.raw_refs["face_gaps"] == [[ts[2], ts[3]], [ts[8], ts[9]]]      # 1.67->3.33 s and 7.5->10.83 s
+
+
+def test_sync_offset_in_ms_uses_video_fps(data):
+    [e] = by(from_inference_output(data))[Modality.LIPSYNC].evidence
+    assert e.raw_refs["fps"] == 24.0 and e.raw_refs["best_offset_ms"] == -125.0
+    del data["video_metadata"]["fps"]
+    [e] = by(from_inference_output(data))[Modality.LIPSYNC].evidence
+    assert "best_offset_ms" not in e.raw_refs and "fps" not in e.raw_refs     # never guessed

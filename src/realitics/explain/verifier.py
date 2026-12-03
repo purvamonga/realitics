@@ -8,13 +8,28 @@ from typing import Optional
 from ..schemas import Evidence
 from .types import ClaimType, KBNote, ResearchClaim, Statement
 
-_NUM = re.compile(r"\d+(?:\.\d+)?")
+# Numbers, signed when the minus is not part of a word or id (so "-0.0011" is checked with its sign,
+# while "audio-0" contributes only "0").
+_NUM = re.compile(r"(?<![\w.\-])-?\d+(?:\.\d+)?")
 _RESEARCH_KIND = {"research_support": ClaimType.SUPPORT, "research_limitation": ClaimType.LIMITATION}
+
+
+def _leaves(x) -> list[float]:
+    """Numeric values inside an Evidence.raw_refs structure (the evidence's own measurements)."""
+    if isinstance(x, bool):
+        return []
+    if isinstance(x, (int, float)):
+        return [float(x)]
+    if isinstance(x, dict):
+        return [v for y in x.values() for v in _leaves(y)]
+    if isinstance(x, (list, tuple)):
+        return [v for y in x for v in _leaves(y)]
+    return []
 
 
 def _candidates(e: Evidence) -> list[float]:
     vals = [e.t_start, e.t_end, e.t_end - e.t_start, e.measured_value, e.threshold, e.confidence]
-    return [v for v in vals if v is not None]
+    return [v for v in vals if v is not None] + _leaves(e.raw_refs)
 
 
 def _supported(token: str, cands: list[float]) -> bool:
@@ -24,8 +39,9 @@ def _supported(token: str, cands: list[float]) -> bool:
 
 def _research_problems(s: Statement, ev: dict, research: Optional[dict[str, ResearchClaim]],
                        eligible: Optional[dict[str, set[str]]], banned_phrases: list[str]) -> list[str]:
-    """A research statement must quote exactly one known claim verbatim (so it can add no model/video
-    facts or numbers), match that claim's type, and be eligible for every evidence item it is attached to."""
+    """A research statement must quote exactly one known claim's realitics_interpretation verbatim (so it
+    can add no model/video facts or numbers), match that claim's type, and be eligible for every evidence
+    item it is attached to. The claim itself (summary, source passage, provenance) stays in the references."""
     if research is None:
         return ["research statement but no research knowledge base is loaded"]
     low = s.text.lower()                       # whole-word match: verbatim research may say e.g. "is faked"
@@ -40,8 +56,8 @@ def _research_problems(s: Statement, ev: dict, research: Optional[dict[str, Rese
         return problems + [f"unknown research id {rid}"]
     if claim.claim_type is not _RESEARCH_KIND[s.kind]:
         problems.append(f"{s.kind} cites a {claim.claim_type.value} claim {rid}")
-    if s.text != claim.claim:
-        problems.append(f"text differs from cited research claim {rid}")
+    if s.text != claim.realitics_interpretation:       # user-facing text is the curated interpretation, verbatim
+        problems.append(f"text differs from the interpretation of cited research claim {rid}")
     if not s.evidence_ids:
         problems.append("research statement is not attached to any evidence")
     for x in s.evidence_ids:

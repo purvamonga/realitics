@@ -91,7 +91,7 @@ def test_only_verified_retrieved_claims_appear_with_verbatim_wording(report):
     evidence = {e.id: e for r in report.modality_results for e in r.evidence}
     for s in ex.research_support + ex.research_limitations:
         [rid] = s.research_ids
-        assert s.text == CLAIMS[rid].claim
+        assert s.text == CLAIMS[rid].realitics_interpretation                 # verbatim user-facing text
         for eid in s.evidence_ids:
             ctx = retriever.retrieve(evidence[eid])
             assert rid in {r.claim.id for r in ctx.support + ctx.limitation}
@@ -109,13 +109,14 @@ def test_references_match_exactly_the_claims_cited(report):
             assert claim.paper_title in c.citation and x.source_text == claim.source_text and c.page == claim.page
     texts = [c.citation for c in report.research_citations]
     assert len(texts) == len(set(texts))                                  # no reference listed twice
-    shared = [c for c in report.research_citations if len(c.claims) > 1]
-    assert shared and shared[0].citation.startswith("David Güera")      # two Güera claims, same section and page
+    for c in report.research_citations:                                   # merged refs share paper, section, page
+        assert len({(CLAIMS[x.claim_id].paper_title, CLAIMS[x.claim_id].section, CLAIMS[x.claim_id].page)
+                    for x in c.claims}) == 1
 
 
 def test_repeated_audio_segments_do_not_duplicate_research(report):
     audio_ids = {e.id for r in report.modality_results if r.modality is Modality.AUDIO for e in r.evidence}
-    assert len(audio_ids) == 5
+    assert len(audio_ids) == 6                                         # summary + 5 segments
     audio = [s for s in report.explanation.research_support + report.explanation.research_limitations
              if set(s.evidence_ids) & audio_ids]
     assert 0 < len(audio) <= 6 and all(set(s.evidence_ids) == audio_ids for s in audio)
@@ -142,7 +143,7 @@ def test_html_shows_sections_and_readable_citations(report):
         assert format_citation(CLAIMS[c.claims[0].claim_id]).split(". ")[1].replace("&", "&amp;") in h   # title shown
         assert all(f"claim {x.claim_id}" in h for x in c.claims)
     assert "https://doi.org/10.21437/ASVSPOOF.2021-8" in h and "[1]" in h
-    assert "Applies to: audio-0, audio-1, audio-2, audio-3, audio-4" in h
+    assert "Applies to: audio-summary, audio-0, audio-1, audio-2, audio-3, audio-4" in h
 
 
 def test_report_without_research_still_works(plain):

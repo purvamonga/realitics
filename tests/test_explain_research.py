@@ -55,7 +55,7 @@ def test_sample_gets_grounded_support_and_limitation_per_evidence_key(engine, ev
     for s in out.research_support + out.research_limitations:
         [rid] = s.research_ids
         claim = refs[rid]                                         # provenance travels with the explanation
-        assert s.text == claim.claim and claim.paper_title and claim.page and claim.source_text
+        assert s.text == claim.realitics_interpretation and claim.paper_title and claim.page and claim.source_text
         expected = ClaimType.SUPPORT if s.kind == "research_support" else ClaimType.LIMITATION
         assert claim.claim_type is expected
     assert set(refs) == {s.research_ids[0] for s in out.research_support + out.research_limitations}
@@ -130,7 +130,7 @@ def test_research_crash_never_breaks_the_explanation(engine, evidence, monkeypat
 
 def research_stmt(engine, rid="asvspoof-2021-la-cm-low-eer", kind="research_support", text=None, eids=("audio-0",)):
     c = engine.research_claims.get(rid)
-    return Statement(text=text if text is not None else (c.claim if c else "x"), kind=kind,
+    return Statement(text=text if text is not None else (c.realitics_interpretation if c else "x"), kind=kind,
                      evidence_ids=list(eids), research_ids=[rid])
 
 
@@ -146,7 +146,7 @@ def test_verifier_accepts_a_grounded_statement(engine, evidence):
 
 @pytest.mark.parametrize("change, expected", [
     (dict(rid="made-up-claim"), "unknown research id made-up-claim"),
-    (dict(text="Spoofing countermeasures reached 0.1% EER on this video."), "text differs from cited research claim"),
+    (dict(text="Spoofing countermeasures reached 0.1% EER on this video."), "text differs from the interpretation"),
     (dict(kind="research_limitation"), "research_limitation cites a SUPPORT claim"),
     (dict(rid="ffpp-2019-xception-face-crop-best"), "was not retrieved for evidence audio-0"),
     (dict(eids=("ghost-1",)), "unknown evidence id ghost-1"),
@@ -168,11 +168,16 @@ def test_verifier_rejects_research_without_a_knowledge_base(engine, evidence):
 
 
 def test_research_banned_phrases_match_whole_words_only(engine, evidence):
-    rid = "zhou-lim-2021-viseme-phoneme-sync-breaks"            # verbatim claim text says "... is faked ..."
-    s = research_stmt(engine, rid=rid, eids=("lipsync-0",))
-    assert "is fake" in s.text.lower() and check(engine, evidence, s) == []
-    bad = s.model_copy(update={"text": s.text + " The video is fake."})
-    assert any("banned phrase 'is fake'" in p for p in check(engine, evidence, bad))
+    rid = "zhou-lim-2021-viseme-phoneme-sync-breaks"
+    c = engine.research_claims[rid]
+    research = {**engine.research_claims, rid: c.model_copy(update={"realitics_interpretation": "When a modality is faked, sync may break."})}
+    _, eligible, _ = engine.research_statements(evidence)
+    s = Statement(text="When a modality is faked, sync may break.", kind="research_support",
+                  evidence_ids=["lipsync-0"], research_ids=[rid])
+    assert verify([s], evidence, engine.notes, engine.banned, research, eligible) == {}
+    bad = s.model_copy(update={"text": "The video is fake."})
+    research[rid] = c.model_copy(update={"realitics_interpretation": "The video is fake."})
+    assert any("banned phrase 'is fake'" in p for p in verify([bad], evidence, engine.notes, engine.banned, research, eligible)[0])
 
 
 def test_findings_may_not_cite_research(engine, evidence):
@@ -187,7 +192,8 @@ def test_engine_drops_tampered_research_and_reports_it(engine, evidence, monkeyp
         sel = real(ctx, *a, **k)
         if sel.support:
             first = sel.support[0]
-            claim = first.retrieved.claim.model_copy(update={"claim": first.retrieved.claim.claim + " Confirmed here."})
+            claim = first.retrieved.claim.model_copy(update={
+                "realitics_interpretation": first.retrieved.claim.realitics_interpretation + " Confirmed here."})
             sel.support[0] = first.model_copy(update={"retrieved": first.retrieved.model_copy(update={"claim": claim})})
         return sel
     monkeypatch.setattr(research_selection, "select_context", tamper)

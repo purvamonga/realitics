@@ -14,6 +14,7 @@ generator:
   timeout_s: 30
 research:            # research-paper context (optional; remove this section to disable)
   claims: research_data/research_claims.jsonl
+  strength: research_data/research_claim_strength.json   # source-strength basis per claim (optional)
   max_support: 3
   max_limitation: 3
 verifier:

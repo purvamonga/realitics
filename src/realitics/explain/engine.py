@@ -1,7 +1,8 @@
 """Explanation engine: retrieve -> generate -> verify -> (fallback), then attach research context.
 
-Research context is added after the model explanation is final. Its statements quote verified
-ResearchClaims verbatim, are verified separately and never change findings, scores or the decision.
+Research context is added after the model explanation is final. Each research statement is the cited
+ResearchClaim's realitics_interpretation, verbatim; the claim, its source passage and provenance travel in
+research_references. Research statements are verified separately and never change findings, scores or the decision.
 """
 from __future__ import annotations
 
@@ -14,7 +15,7 @@ from ..schemas import Decision, Evidence
 from . import research_selection
 from .generator import GENERATORS, Generator, TemplateGenerator
 from .kb import load_notes
-from .research_kb import load_research_claims
+from .research_kb import SOURCE_BASIS, load_research_claims, load_source_strength
 from .research_retriever import ResearchRetriever
 from .retriever import RETRIEVERS, Retriever
 from .types import Explanation, KBNote, ResearchClaim, Statement
@@ -66,7 +67,7 @@ class ExplanationEngine:
                 continue
             sel = research_selection.select_context(ctx, self.max_support, self.max_limitation)
             for kind, chosen in (("research_support", sel.support), ("research_limitation", sel.limitation)):
-                stmts += [Statement(text=s.retrieved.claim.claim, kind=kind, evidence_ids=ids,
+                stmts += [Statement(text=s.retrieved.claim.realitics_interpretation, kind=kind, evidence_ids=ids,
                                     research_ids=[s.retrieved.claim.id]) for s in chosen]
         return stmts, eligible, notes
 
@@ -114,13 +115,17 @@ class ExplanationEngine:
         out.research_limitations = [s for s in kept if s.kind == "research_limitation"]
         cited = dict.fromkeys(rid for s in kept for rid in s.research_ids)
         out.research_references = [self.research_claims[rid] for rid in cited]
+        basis = self.research.basis or {}
+        out.research_strength = {rid: SOURCE_BASIS[basis[rid]] for rid in cited if rid in basis}
 
 
 def _load_research(root: Path, rcfg: Optional[dict]):
     if not rcfg:
         return None, None
     try:
-        return ResearchRetriever(load_research_claims(root / rcfg["claims"])), None
+        claims = load_research_claims(root / rcfg["claims"])
+        basis = load_source_strength(root / rcfg["strength"], {c.id for c in claims}) if rcfg.get("strength") else None
+        return ResearchRetriever(claims, basis), None
     except Exception as ex:                           # missing or invalid file: explain without research
         return None, f"{type(ex).__name__}: {ex}"
 

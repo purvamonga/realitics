@@ -37,6 +37,7 @@ class Explanation(BaseModel):
     research_limitations: list[Statement] = Field(default_factory=list)
     research_references: list["ResearchClaim"] = Field(default_factory=list)   # provenance of cited claims
     research_notes: list[str] = Field(default_factory=list)                    # e.g. research unavailable
+    research_strength: dict[str, str] = Field(default_factory=dict)            # claim id -> measured/stated/weak
 
 
 class ClaimType(str, Enum):
@@ -84,6 +85,8 @@ class RetrievedClaim(BaseModel):
     matched_via: list[str]       # e.g. ["description_key:visual.face_artifact", "evidence_type:sync"]
     rank_reason: str             # the metadata that decided its position, in order of precedence
     overlap_group: str           # claim.evidence_type: claims sharing it make the same point
+    source_basis: Optional[str] = None      # e.g. own_experiment, premise (research_claim_strength.json)
+    source_strength: Optional[str] = None   # measured > stated > weak
 
 
 class ResearchContext(BaseModel):
