@@ -5,12 +5,16 @@ Selection uses description_keys, modality and evidence_type; nothing else. Evide
 probability or derives conditions from it. Retrieved claims are context, not votes.
 
 Ranking inside each list (SUPPORT / LIMITATION / other), in order of precedence:
-  1. the claim's modality is the evidence's own modality (e.g. audio for audio.synthetic_speech),
-  2. the claim is more specific (fewer description_keys),
-  3. claim id (alphabetical), so results are stable.
+  1. weak sources (premise, future work, second-hand, speculation; research_kb.SOURCE_BASIS) rank below
+     every non-weak claim, when a basis map is given,
+  2. the claim's modality is the evidence's own modality (e.g. audio for audio.synthetic_speech),
+  3. source strength: measured > stated,
+  4. the claim is more specific (fewer description_keys),
+  5. claim id (alphabetical), so results are stable.
 """
 from __future__ import annotations
 
+from .research_kb import SOURCE_BASIS, STRENGTH_ORDER
 from .types import ClaimType, ResearchClaim, ResearchContext, RetrievedClaim
 from ..schemas import Evidence
 
@@ -34,11 +38,12 @@ DIRECT_MODALITY = {"visual.face_artifact": "visual", "temporal.instability": "te
 
 
 class ResearchRetriever:
-    def __init__(self, claims: list[ResearchClaim]):
+    def __init__(self, claims: list[ResearchClaim], basis: dict[str, str] | None = None):
         ids = [c.id for c in claims]
         if len(set(ids)) != len(ids):
             raise ValueError("duplicate research claim ids")
         self.claims = sorted(claims, key=lambda c: c.id)
+        self.basis = basis                   # claim id -> source basis; None = no strength ranking
 
     def _matches(self, claim: ResearchClaim, key: str, research_keys: tuple[str, ...]) -> list[str]:
         via = [f"description_key:{k}" for k in research_keys if k in claim.description_keys]
@@ -60,10 +65,15 @@ class ResearchRetriever:
             if not via:
                 continue
             is_direct = c.modality in direct
+            basis = self.basis.get(c.id) if self.basis else None
+            strength = SOURCE_BASIS.get(basis) if basis else None
             reason = (f"modality {c.modality} ({'direct' if is_direct else 'indirect'}); "
-                      f"{len(c.description_keys)} description key(s); id {c.id}")
-            ranked.append(((not is_direct, len(c.description_keys), c.id),
-                           RetrievedClaim(claim=c, matched_via=via, rank_reason=reason, overlap_group=c.evidence_type)))
+                      + (f"source {strength} ({basis}); " if strength else "")
+                      + f"{len(c.description_keys)} description key(s); id {c.id}")
+            ranked.append(((strength == "weak", not is_direct, STRENGTH_ORDER.get(strength, 0),
+                            len(c.description_keys), c.id),
+                           RetrievedClaim(claim=c, matched_via=via, rank_reason=reason, overlap_group=c.evidence_type,
+                                          source_basis=basis, source_strength=strength)))
         ranked.sort(key=lambda r: r[0])
         for _, rc in ranked:
             t = rc.claim.claim_type

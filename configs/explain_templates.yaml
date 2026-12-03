@@ -1,8 +1,16 @@
-# One template per Evidence.description_key. Only these fields may be used:
-# modality, type, t_start, t_end, duration, measured_value, threshold, confidence_text, source_model
+# One template per Evidence.description_key, or per "<description_key>:<type>" (checked first).
+# Always available: modality, type, t_start, t_end, duration, measured_value, threshold, confidence_text, source_model.
+# Measurement fields from Evidence.raw_refs (adapter output) may also be used, e.g. faces_detected, frames_sampled,
+# sequence_length, face_gaps_text, segments_analyzed, segments_suspicious, fake_score_median, peak_start, peak_end,
+# peak_score, score_at_zero, best_score, median_offset_score, best_offset, best_offset_ms, fps.
+# If a field is missing for an evidence item, the default template is used instead.
 default: "{modality} analysis ({source_model}) measured {type} = {measured_value} from {t_start} s to {t_end} s; {confidence_text}."
 templates:
   visual.face_artifact: "Facial-region artifacts consistent with manipulation were scored {measured_value} between {t_start} s and {t_end} s ({source_model}; {confidence_text})."
   temporal.instability: "Facial appearance or movement was unstable over {duration} s, from {t_start} s to {t_end} s (anomaly score {measured_value}; {source_model}; {confidence_text})."
-  audio.synthetic_speech: "Acoustic patterns associated with synthetic speech were scored {measured_value} from {t_start} s to {t_end} s ({source_model}; {confidence_text})."
+  audio.synthetic_speech: "The audio model's synthetic-speech score was {measured_value} from {t_start} s to {t_end} s ({source_model}; {confidence_text})."
+  "audio.synthetic_speech:mean_fake_score": "The audio model's mean synthetic-speech score was {measured_value} across {segments_analyzed} segments from {t_start} s to {t_end} s (median {fake_score_median}). The inference output marks {segments_suspicious} of {segments_analyzed} segments as suspicious; the highest-scoring segment was {peak_start} s to {peak_end} s (score {peak_score}). These are model scores, not a probability that the speech is synthetic, and they do not identify the speaker."
+  "audio.synthetic_speech:segment_fake_score": "Audio segment {t_start} s to {t_end} s: synthetic-speech score {measured_value} ({source_model}; {confidence_text})."
   lipsync.mismatch: "Mouth movement and speech audio agreed poorly from {t_start} s to {t_end} s (sync score {measured_value}; {source_model}; {confidence_text})."
+  visual_temporal.fake_score: "The combined visual-temporal model (Xception frame features with a BiLSTM over the face sequence) gave a fake score of {measured_value} for a sequence of {sequence_length} face frames between {t_start} s and {t_end} s. A face was detected in {faces_detected} of {frames_sampled} sampled frames{face_gaps_text}. This is one combined score and cannot be split into separate visual and temporal results; it is a model output, not a probability of manipulation."
+  lipsync.sync_confidence: "SyncNet sync confidence for the clip was {measured_value}: the score at zero offset ({score_at_zero}) minus the median score across offsets ({median_offset_score}). The best-matching offset was {best_offset} frames ({best_offset_ms} ms at {fps} fps), with score {best_score}. Higher confidence means mouth movement and speech agree more; this is a synchronisation measure, not a probability of manipulation."

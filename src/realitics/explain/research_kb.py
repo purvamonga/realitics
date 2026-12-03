@@ -54,3 +54,33 @@ def load_research_claims(path: str | Path = "research_data/research_claims.jsonl
     if problems:
         raise ResearchDataError(path, problems)
     return claims
+
+
+# Source strength: each claim's basis (research_data/research_claim_strength.json) maps to a tier.
+# Ranking prefers measured > stated > weak. Deterministic and documented; claims themselves are not changed.
+SOURCE_BASIS: dict[str, str] = {
+    "own_experiment": "measured",          # result of the paper's own experiment
+    "dataset_description": "stated",       # how a dataset was built or selected
+    "method_description": "stated",        # how a method works or was designed
+    "stated_observation": "stated",        # authors' observation or argued mechanism, not isolated experimentally
+    "stated_limitation": "stated",         # authors' own statement of a limitation of their work
+    "premise": "weak",                     # motivating premise or belief
+    "future_work": "weak",                 # something left untested
+    "second_hand": "weak",                 # reports another paper's result or argument
+    "small_qualitative": "weak",           # qualitative analysis of very few examples
+    "speculation": "weak",                 # offered as a possible reason
+    "unvalidated_assertion": "weak",       # asserted without a supporting comparison
+}
+STRENGTH_ORDER = {"measured": 0, "stated": 1, "weak": 2}
+
+
+def load_source_strength(path: str | Path, claim_ids: set[str]) -> dict[str, str]:
+    """Return claim id -> basis. Every claim must be classified exactly once with a known basis."""
+    path = Path(path)
+    raw = json.loads(path.read_text(encoding="utf-8")).get("claims", {})
+    problems = [f"unknown basis {b!r} for {i}" for i, b in raw.items() if b not in SOURCE_BASIS]
+    problems += [f"claim {i} has no source-strength basis" for i in sorted(claim_ids - set(raw))]
+    problems += [f"basis given for unknown claim {i}" for i in sorted(set(raw) - claim_ids)]
+    if problems:
+        raise ResearchDataError(path, problems)
+    return dict(raw)
