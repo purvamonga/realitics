@@ -70,3 +70,26 @@ class ResearchClaim(BaseModel):
     page: Optional[int] = Field(ge=1)        # 1-based PDF page index
     doi: Optional[str]
     source_url: Optional[str]
+
+
+class RetrievedClaim(BaseModel):
+    """A research claim retrieved for one Evidence item, with the trace of why it was selected."""
+    claim: ResearchClaim
+    matched_via: list[str]       # e.g. ["description_key:visual.face_artifact", "evidence_type:sync"]
+    rank_reason: str             # the metadata that decided its position, in order of precedence
+    overlap_group: str           # claim.evidence_type: claims sharing it make the same point
+
+
+class ResearchContext(BaseModel):
+    """Research context for one Evidence item. Context only: never evidence about the analysed video
+    and never a vote toward REAL or FAKE. Several claims in one overlap_group are one point, not
+    independent confirmation; distinct_*_points counts the groups."""
+    evidence_id: str
+    evidence_key: str
+    research_keys: list[str] = Field(default_factory=list)
+    support: list[RetrievedClaim] = Field(default_factory=list)
+    limitation: list[RetrievedClaim] = Field(default_factory=list)
+    other: list[RetrievedClaim] = Field(default_factory=list)      # METHOD, DATASET, BACKGROUND
+    distinct_support_points: int = 0
+    distinct_limitation_points: int = 0
+    unmapped_reason: Optional[str] = None
