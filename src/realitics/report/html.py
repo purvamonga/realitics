@@ -21,6 +21,38 @@ def _t(s: float) -> str:
     return f"{int(s // 60):02d}:{s % 60:06.3f}"
 
 
+def _research(r: ForensicReport) -> str:
+    """Research context and references. Statements are grouped by the evidence they apply to and cite [n]."""
+    ex, num = r.explanation, {x.claim_id: c.number for c in r.research_citations for x in c.claims}
+    p = []
+    if ex.research_support or ex.research_limitations:
+        p.append("<h2>Research context</h2><p class=muted>Published findings about these kinds of measurements. "
+                 "This is context, not evidence about this video, and it does not change the assessment or scores.</p>")
+        for title, items in (("Research support", ex.research_support), ("Research limitations", ex.research_limitations)):
+            if not items:
+                continue
+            groups: dict[tuple, list] = {}
+            for s in items:
+                groups.setdefault(tuple(s.evidence_ids), []).append(s)
+            p.append(f"<h3>{title}</h3>")
+            for eids, stmts in groups.items():
+                p.append(f"<p class=muted>Applies to: {E(', '.join(eids))}</p><ul>" + "".join(
+                    f"<li>{E(s.text)} <span class=muted>[{', '.join(str(num[x]) for x in s.research_ids if x in num)}]</span>"
+                    for s in stmts) + "</ul>")
+    for n in ex.research_notes:
+        p.append(f"<p class=muted>Research note: {E(n)}</p>")
+    if r.research_citations:
+        p.append("<h2>References</h2><ol>")
+        for c in r.research_citations:
+            link = (f" <a href='{E(c.url)}' rel=noopener>{E(c.url)}</a>"
+                    if c.url and c.url.startswith(("https://", "http://")) else "")
+            p.append(f"<li>{E(c.citation)}{link}" + "".join(
+                f"<details><summary class=muted>{E(x.claim_type)}; claim {E(x.claim_id)}: quoted passage</summary>"
+                f"<blockquote>{E(x.source_text)}</blockquote></details>" for x in c.claims))
+        p.append("</ol>")
+    return "".join(p)
+
+
 def render_html(r: ForensicReport) -> str:
     p = [f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
          f"<title>Realitics report</title><style>{CSS}</style><h1>Realitics forensic report</h1>"]
@@ -61,12 +93,13 @@ def render_html(r: ForensicReport) -> str:
     ex = r.explanation
     if ex:
         p.append("<h2>Explanation</h2>")
-        for title, items in (("Findings", ex.findings), ("Background", ex.background), ("Limitations", ex.limitations)):
+        for title, items in (("Model findings", ex.findings), ("Background", ex.background), ("Limitations", ex.limitations)):
             if items:
                 p.append(f"<h3>{title}</h3><ul>" + "".join(
                     f"<li>{E(s.text)} <span class=muted>[{E(', '.join(s.evidence_ids + s.kb_ids))}]</span>" for s in items) + "</ul>")
         if ex.verification_issues:
             p.append("<p class=muted>Generation notes: " + E("; ".join(ex.verification_issues)) + "</p>")
+        p.append(_research(r))
     p.append("<h2>Technical details</h2><details><summary>Full report.json</summary><pre>"
              + E(json.dumps(json.loads(r.model_dump_json()), indent=2)) + "</pre></details>"
              f"<p class=muted>pipeline {E(r.pipeline_version)} &middot; config {E(r.config_hash)}</p>")
