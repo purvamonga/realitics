@@ -1,0 +1,124 @@
+{
+  "video_path": "test-videos/ElevenLabs_video_seedance-2-5_Fashion styl..._2026-10-08T20_31_31.mp4",
+  "video_metadata": {
+    "fps": 24.0,
+    "total_frames": 337,
+    "width": 1080,
+    "height": 1920,
+    "duration": 14.041666666666666,
+    "frames_sampled": 17
+  },
+  "visual_temporal": {
+    "available": true,
+    "fake_score": 0.29419735074043274,
+    "frames_sampled": 17,
+    "faces_detected": 13,
+    "faces_failed": 4,
+    "feature_dimension": 2048,
+    "sequence_length": 13,
+    "timestamps": [
+      0.0,
+      0.8333333333333334,
+      1.6666666666666667,
+      3.3333333333333335,
+      4.166666666666667,
+      5.0,
+      5.833333333333333,
+      6.666666666666667,
+      7.5,
+      10.833333333333334,
+      11.666666666666666,
+      12.5,
+      13.333333333333334
+    ],
+    "severity": "low",
+    "error": null
+  },
+  "audio": {
+    "available": true,
+    "fake_score": 0.18516062200069427,
+    "fake_score_median": 0.1645844578742981,
+    "segments_analyzed": 5,
+    "segments_suspicious": 0,
+    "highest_scoring_segment": {
+      "start": 0.0,
+      "end": 3.0,
+      "fake_score": 0.27188053727149963
+    },
+    "segments": [
+      {"start": 0.0, "end": 3.0, "fake_score": 0.27188053727149963},
+      {"start": 3.0, "end": 6.0, "fake_score": 0.1645844578742981},
+      {"start": 6.0, "end": 9.0, "fake_score": 0.1423902064561844},
+      {"start": 9.0, "end": 12.0, "fake_score": 0.12996944785118103},
+      {"start": 12.0, "end": 15.0, "fake_score": 0.21697846055030823}
+    ],
+    "severity": "low",
+    "error": null
+  },
+  "sync": {
+    "available": true,
+    "score_at_zero": -0.004504211675209392,
+    "best_score": -0.0003921380076049404,
+    "best_offset": -3,
+    "median_offset_score": -0.003357557153371586,
+    "confidence": -0.001146654521837806,
+    "offset_curve": {
+      "-15": -0.00414859744169834,
+      "-14": -0.004508432210423052,
+      "-13": -0.0033481523182920434,
+      "-12": -0.0025371437913484195,
+      "-11": -0.002681022717363455,
+      "-10": -0.0025416746354577214,
+      "-9": -0.004403165823102675,
+      "-8": -0.003850644276562062,
+      "-7": -0.0011918151391331446,
+      "-6": -0.0027281603521921416,
+      "-5": -0.004176394381052391,
+      "-4": -0.003357557153371586,
+      "-3": -0.0003921380076049404,
+      "-2": -0.0004563030871477994,
+      "-1": -0.0030872722283344376,
+      "0": -0.004504211675209392,
+      "1": -0.005690747543537457,
+      "2": -0.003140684080010812,
+      "3": -0.003627902745003147,
+      "4": -0.0028465479055219995,
+      "5": -0.004123082833497652,
+      "6": -0.0076036208795682925,
+      "7": -0.005735724376531185,
+      "8": -0.003636986532780741,
+      "9": -0.003697937683942395,
+      "10": -0.002902649434482945,
+      "11": -0.0043808074634788296,
+      "12": -0.003119844623672014,
+      "13": -0.00300987912976945,
+      "14": -0.004173102856359698,
+      "15": -0.0030334852096116677
+    },
+    "sync_quality": "MODERATE",
+    "severity": "medium",
+    "error": null
+  },
+  "evidence": [
+    {"type": "visual_temporal", "severity": "low", "description": "The visual-temporal model produced a low manipulation score (0.29), suggesting the facial sequence is consistent with authentic video."},
+    {"type": "audio", "severity": "low", "description": "The audio model produced a low manipulation score (mean=0.19) across 5 segment(s). No significant audio manipulation indicators were detected."},
+    {"type": "synchronization", "severity": "medium", "description": "The synchronisation model found moderate alignment between mouth movement and speech (confidence=-0.001)."}
+  ],
+  "final_score": 0.2888647267748598,
+  "classification": "LIKELY_REAL",
+  "confidence": "LOW",
+  "explanation": {
+    "summary": "The video was classified as likely authentic (manipulation score: 0.29). One analysis component produced suspicious evidence.",
+    "points": [
+      "The synchronisation model found moderate alignment between mouth movement and speech (confidence=-0.001).",
+      "The visual-temporal model produced a low manipulation score (0.29), suggesting the facial sequence is consistent with authentic video.",
+      "The audio model produced a low manipulation score (mean=0.19) across 5 segment(s). No significant audio manipulation indicators were detected."
+    ],
+    "ranked_evidence": [
+      {"modality": "Visual-temporal analysis", "severity": "LOW", "description": "The visual-temporal model produced a low manipulation score (0.29), suggesting the facial sequence is consistent with authentic video."},
+      {"modality": "Audio analysis", "severity": "LOW", "description": "The audio model produced a low manipulation score (mean=0.19) across 5 segment(s). No significant audio manipulation indicators were detected."},
+      {"modality": "Audio-visual synchronisation", "severity": "MODERATE", "description": "The synchronisation model found moderate alignment between mouth movement and speech (confidence=-0.001)."}
+    ]
+  },
+  "error": null
+}

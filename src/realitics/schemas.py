@@ -18,6 +18,7 @@ class Modality(str, Enum):
     AUDIO = "audio"
     LIPSYNC = "lipsync"
     CROSSMODAL = "crossmodal"
+    VISUAL_TEMPORAL = "visual_temporal"   # one combined visual + temporal model (Xception + BiLSTM); not separable
 
 
 class Status(str, Enum):
