@@ -9,6 +9,23 @@ from ..fusion.types import CoOccurrence, Persistence, TimelineEntry
 from ..schemas import Decision, MediaInfo, Modality, ModalityResult
 
 
+class CitedClaim(BaseModel):
+    claim_id: str                    # the exact ResearchClaim cited (traceability)
+    claim_type: str
+    source_text: str                 # verbatim passage the claim is based on
+
+
+class ReportCitation(BaseModel):
+    """Human-readable reference built from claim provenance. Claims from the same paper, section and page
+    share one reference; every cited claim stays listed."""
+    number: int                      # [n] shown next to research statements
+    citation: str                    # authors (year). title. venue. section, PDF page.
+    url: Optional[str] = None        # DOI link or source URL when available
+    section: Optional[str] = None
+    page: Optional[int] = None       # 1-based PDF page
+    claims: list[CitedClaim]
+
+
 class ForensicReport(BaseModel):
     """Canonical output (report.json). The HTML page is rendered from this and nothing else."""
     schema_version: str = "1"
@@ -25,5 +42,6 @@ class ForensicReport(BaseModel):
     persistence: dict[Modality, Persistence] = Field(default_factory=dict)
     co_occurrences: list[CoOccurrence] = Field(default_factory=list)
     explanation: Optional[Explanation] = None
+    research_citations: list[ReportCitation] = Field(default_factory=list)   # one per cited research claim
     config_hash: str = ""
     timings_s: dict[str, float] = Field(default_factory=dict)
