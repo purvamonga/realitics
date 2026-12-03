@@ -93,3 +93,23 @@ class ResearchContext(BaseModel):
     distinct_support_points: int = 0
     distinct_limitation_points: int = 0
     unmapped_reason: Optional[str] = None
+
+
+class SelectedClaim(BaseModel):
+    """A research claim chosen for explanation, with its retrieval trace and why it was chosen."""
+    retrieved: RetrievedClaim                # claim (with paper, page, source_text), matched_via, rank_reason
+    candidate_rank: int                      # 1-based position in the retriever's ranked list
+    selection_reason: str
+    repeats_overlap_group: bool = False      # True only when no unrepresented group was left to choose
+
+
+class SelectedResearchContext(BaseModel):
+    """A concise subset of a ResearchContext. Context only: never a vote toward REAL or FAKE."""
+    evidence_id: str
+    evidence_key: str
+    research_keys: list[str] = Field(default_factory=list)
+    support: list[SelectedClaim] = Field(default_factory=list)
+    limitation: list[SelectedClaim] = Field(default_factory=list)
+    support_candidates: int = 0
+    limitation_candidates: int = 0
+    unmapped_reason: Optional[str] = None
