@@ -1,0 +1,136 @@
+"""Finish an evaluation from an earlier run's visual scores, in stages that survive a cancelled session.
+
+Needs the datasets used by evaluate.py plus the earlier run's output (scores.csv, xception_favc.pt,
+bilstm_favc.pt). Stage 1 scores the voice model (minutes) and prints calibration and the E1-E3 results.
+Stage 2 scores lip-sync, printing every clip, then prints the final results. Everything needed is printed
+to the log, because a cancelled Kaggle run keeps its log but not its output files.
+
+    !python /kaggle/temp/realitics/kaggle/finish.py
+"""
+import csv
+import glob
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import evaluate as E  # noqa: E402  (sets up paths and shared helpers)
+
+
+def find(name):
+    found = glob.glob(f"{E.INPUT}/**/{name}", recursive=True)
+    assert found, f"{name} from the earlier run is not attached"
+    return found[0]
+
+
+def report(rows, mods, counts, label, lipsync):
+    """Fit on validation, evaluate on test, print and save. mods: modalities that have scores so far."""
+    import yaml
+
+    from realitics.evaluation import experiments as ex
+    from realitics.fusion import load_config as load_fusion
+
+    base = load_fusion(E.ROOT / "configs" / "fusion.yaml").decision
+    names = ["xception_ft.pt", "bilstm.pt", "audio_cnn.pt"] + (["lipsync_expert.pth"] if lipsync else [])
+    checkpoints = {n: E.sha(n) for n in names}
+    source = ("rashikasehgal/realitics-fakeavceleb-2000 validation split; visual model: retrained on the "
+              "FakeAVCeleb train split (in-domain)")
+    val = [r for r in rows if r["split"] == "val"]
+    test = [r for r in rows if r["split"] == "test"]
+    variants, cal = {}, None
+    for name, wanted in ex.VARIANTS.items():
+        if not set(wanted) <= set(mods):
+            continue
+        c = ex.fit_calibration(val, wanted, source)
+        c.checkpoints = checkpoints
+        variants[name], cal = ex.evaluate_variant(test, wanted, c, base), c
+    text = ("# Written by kaggle/finish.py from the VALIDATION split. Do not edit by hand.\n"
+            + yaml.safe_dump(cal.model_dump(mode="json"), sort_keys=False, width=1000))
+    md = ex.report_markdown(ex.per_modality(test, cal), variants, counts, f"{source}; checkpoints {checkpoints}")
+    (E.OUT / "calibration.yaml").write_text(text, encoding="utf-8")
+    (E.OUT / "results.md").write_text(md, encoding="utf-8")
+    E.write_csv(E.OUT / "scores.csv", rows)
+    print(f"##### BEGIN {label} calibration.yaml\n{text}##### END calibration")
+    print(f"##### BEGIN {label} results.md\n{md}##### END results", flush=True)
+
+
+def put(rec, result, factor=1.0):
+    k = result.modality.value
+    rec[f"{k}_status"], rec[f"{k}_rel"] = result.status.value, round(result.reliability * factor, 4)
+    rec[f"{k}_raw"] = "" if result.raw_score is None else result.raw_score
+
+
+def main():
+    E.ensure_deps()
+    E.OUT.mkdir(parents=True, exist_ok=True)
+    os.chdir(E.ROOT)
+    E.collect_checkpoints()
+    for src, dst in (("xception_favc.pt", "xception_ft.pt"), ("bilstm_favc.pt", "bilstm.pt")):
+        shutil.copy(find(src), E.ROOT / "models" / dst)
+    lipsync = os.environ.get("REALITICS_LIPSYNC", "1") != "0"
+    if lipsync:
+        subprocess.run([sys.executable, str(E.ROOT / "scripts" / "setup_lipsync.py")], check=True)
+
+    from realitics.analyzers.audio import build_audio_analyzer
+    from realitics.analyzers.context import AnalysisContext
+    from realitics.faces import analyze_faces, build_detector
+    from realitics.faces import load_config as load_faces
+    from realitics.ingest import ingest
+    from realitics.ingest import load_config as load_ingest
+    from realitics.preprocess import OpenCVFrameSource, prepare
+    from realitics.preprocess import load_config as load_pre
+    from realitics.schemas import Modality
+
+    rows, counts = E.load_metadata()
+    held = [r for r in rows if r["split"] in ("val", "test")]
+    earlier = {r["id"]: r for r in csv.DictReader(open(find("scores.csv"), newline="", encoding="utf-8"))}
+    missing = [E.clip_id(r) for r in held if E.clip_id(r) not in earlier]
+    assert not missing, f"earlier scores lack {len(missing)} clips, e.g. {missing[:2]}"
+    scored = []
+    for r in held:
+        old = earlier[E.clip_id(r)]
+        keep = {k: v for k, v in old.items() if k.startswith("visual") and not k.endswith("_why")}
+        scored.append({"id": E.clip_id(r), "category": r["category"], "identity": r["identity"], "split": r["split"],
+                       "multiple_faces": old.get("multiple_faces", ""), **keep})
+
+    icfg, pcfg = load_ingest("configs/ingest.yaml"), load_pre("configs/preprocess.yaml")
+    audio = build_audio_analyzer(str(E.ROOT / "models" / "audio_cnn.pt"))
+
+    def prepared(r):
+        pre = prepare(ingest(r["path"], icfg), str(E.WORK / "media"), pcfg)
+        return pre.prepared if pre.ok else None
+
+    t0 = time.time()
+    for n, (r, rec) in enumerate(zip(held, scored), 1):
+        p = prepared(r)
+        if p is not None:
+            put(rec, audio.analyze(AnalysisContext(p, None)))
+        shutil.rmtree(E.WORK / "media", ignore_errors=True)
+        if n % 50 == 0 or n == len(held):
+            print(f"voice: {n}/{len(held)} clips, {time.time() - t0:.0f} s", flush=True)
+    visual = [Modality.VISUAL, Modality.VISUAL_TEMPORAL]
+    report(scored, visual + [Modality.AUDIO], counts, "STAGE1", lipsync=False)
+    if not lipsync:
+        return
+
+    from realitics.analyzers.lipsync import build_lipsync_analyzer
+    sync = build_lipsync_analyzer("configs/lipsync.yaml", "configs/faces.yaml")
+    faces_cfg = load_faces("configs/faces.yaml")
+    detector = build_detector(faces_cfg.detector)
+    for n, (r, rec) in enumerate(zip(held, scored), 1):
+        p = prepared(r)
+        if p is not None:
+            source = OpenCVFrameSource(r["path"])
+            faces = analyze_faces(p, source, detector, faces_cfg)
+            result = sync.analyze(AnalysisContext(p, source, faces.analysis if faces.ok else None, faces.error_message))
+            put(rec, result)
+            print(f"LS {n} {rec['id']} {result.status.value} {rec['lipsync_rel']} {rec['lipsync_raw']}", flush=True)
+        shutil.rmtree(E.WORK / "media", ignore_errors=True)
+    report(scored, visual + [Modality.AUDIO, Modality.LIPSYNC], counts, "FINAL", lipsync=True)
+
+
+if __name__ == "__main__":
+    main()
