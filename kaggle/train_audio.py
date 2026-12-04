@@ -22,7 +22,6 @@ import subprocess
 import sys
 import time
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -53,19 +52,19 @@ def load_clip(path):
 
 
 def load_dataset():
-    """Metadata rows and their audio, read once each. Same duplicate rule and split check as evaluate.py.
-    ffmpeg runs as a subprocess, so threads are enough."""
+    """Metadata rows and their audio, read once each, one clip at a time (runs that decoded in parallel were
+    killed by the platform). Same duplicate rule and split check as evaluate.py."""
     meta = glob.glob(f"{E.INPUT}/**/development_2000/metadata.csv", recursive=True)
     assert meta, "dataset realitics-fakeavceleb-2000 is not attached"
     rows = list(csv.DictReader(open(meta[0], newline="", encoding="utf-8")))
     for r in rows:
         r["path"] = str(Path(meta[0]).parent / r["relative_path"])
     t0, clips = time.time(), []
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        for clip in pool.map(load_clip, [r["path"] for r in rows]):
-            clips.append(clip)
-            if len(clips) % 400 == 0:
-                print(f"decoded {len(clips)}/{len(rows)} clips, {time.time() - t0:.0f} s", flush=True)
+    for r in rows:
+        clips.append(load_clip(r["path"]))
+        if len(clips) % 100 == 0:
+            print(f"decoded {len(clips)}/{len(rows)} clips, {time.time() - t0:.0f} s, "
+                  f"{E.mem_gb('/proc/meminfo', 'MemAvailable'):.1f} GB free", flush=True)
     for name, digest in DEMO_MD5.items():                      # are the exact demo files in the dataset?
         where = sorted({r["split"] for r, (d, _) in zip(rows, clips) if d == digest})
         print(f"demo file {name}: {'identical clip in ' + ', '.join(where) if where else 'exact file not in the dataset'}")
