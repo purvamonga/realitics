@@ -6,6 +6,8 @@ Needs torch; the audio functions also need torchaudio, the visual ones timm.
 """
 from __future__ import annotations
 
+import zlib
+
 import numpy as np
 import torch
 import torch.nn as nn
@@ -19,6 +21,8 @@ XCEPTION_SIZE, FEATURE_DIM = 299, 2048
 # audio (AudioCNN v3 notebook)
 SAMPLE_RATE, CHUNK_S = 16000, 3
 MEL_KWARGS = dict(sample_rate=SAMPLE_RATE, n_fft=1024, hop_length=256, n_mels=128, f_min=20, f_max=8000)
+# Without these three, the model learned digital silence instead of synthetic speech (docs/results.md).
+AUDIO_RMS, AUDIO_FLOOR_DB, AUDIO_TOP_DB = 0.1, 60, 80
 
 
 class DeepfakeXception(nn.Module):
@@ -82,19 +86,37 @@ def visual_scores(faces: torch.Tensor, xception: nn.Module, bilstm: nn.Module, b
     return frame, float(torch.sigmoid(bilstm(seq, torch.tensor([seq.shape[1]])))[0])
 
 
+def condition_chunk(chunk: np.ndarray, real: int) -> np.ndarray:
+    """One zero-padded 3 s chunk whose first `real` samples are audio -> a fixed level (-20 dBFS) with a faint
+    noise floor 60 dB below it. Loudness, exact digital zeros and padding then carry no information.
+    The noise is seeded from the content, so the same audio always gives the same input."""
+    x = np.array(chunk, dtype=np.float64)
+    rms = float(np.sqrt(np.mean(x[:real] ** 2))) if real else 0.0
+    if rms > 1e-6:
+        x *= AUDIO_RMS / rms
+    seed = zlib.crc32(np.asarray(chunk, dtype=np.float32).tobytes())
+    x += np.random.default_rng(seed).normal(0.0, AUDIO_RMS / 10 ** (AUDIO_FLOOR_DB / 20), len(x))
+    return x.astype(np.float32)
+
+
+def log_mel(chunks: torch.Tensor) -> torch.Tensor:
+    """Conditioned chunks (N, samples) -> model input (N,1,128,T), each z-scored."""
+    import torchaudio
+    mel = torchaudio.transforms.MelSpectrogram(**MEL_KWARGS)
+    m = torchaudio.transforms.AmplitudeToDB(top_db=AUDIO_TOP_DB)(mel(chunks[:, None]))     # clamp is per chunk
+    return (m - m.mean(dim=(1, 2, 3), keepdim=True)) / (m.std(dim=(1, 2, 3), keepdim=True) + 1e-6)
+
+
 def audio_chunks(wave: np.ndarray):
     """Mono 16 kHz float waveform -> (list of (t_start, t_end, padded), tensor (N,1,128,T))."""
-    import torchaudio
-    mel, db = torchaudio.transforms.MelSpectrogram(**MEL_KWARGS), torchaudio.transforms.AmplitudeToDB()
-    w, n = torch.from_numpy(np.array(wave, dtype=np.float32))[None], CHUNK_S * SAMPLE_RATE
-    spans, mels = [], []
-    for start in range(0, w.shape[1], n):
-        chunk = w[:, start:start + n]
-        real = chunk.shape[1]
-        m = db(mel(F.pad(chunk, (0, n - real))))
-        mels.append((m - m.mean()) / (m.std() + 1e-6))
+    w, n = np.asarray(wave, dtype=np.float32), CHUNK_S * SAMPLE_RATE
+    spans, chunks = [], []
+    for start in range(0, len(w), n):
+        piece = w[start:start + n]
+        real = len(piece)
+        chunks.append(condition_chunk(np.pad(piece, (0, n - real)), real))
         spans.append((start / SAMPLE_RATE, (start + real) / SAMPLE_RATE, real < n))
-    return spans, torch.stack(mels) if mels else torch.empty(0)
+    return spans, log_mel(torch.from_numpy(np.stack(chunks))) if chunks else torch.empty(0)
 
 
 @torch.inference_mode()

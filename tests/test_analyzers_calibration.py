@@ -13,7 +13,7 @@ from realitics.fusion import decide, load_config
 from realitics.fusion.calibration import (Calibration, ModalityCalibration, calibrate, cross_modal, decision_config,
                                          matching_weights)
 from realitics.preprocess.types import PreparedMedia
-from realitics.schemas import Label, MediaInfo, Modality, ModalityResult, Status
+from realitics.schemas import AUDIO_PREPROCESSING, Label, MediaInfo, Modality, ModalityResult, Status
 
 ROOT = Path(__file__).resolve().parents[1]
 FUSION = load_config(ROOT / "configs/fusion.yaml").decision
@@ -110,9 +110,12 @@ def test_every_new_evidence_type_has_a_verified_explanation(tmp_path):
 def test_calibration_is_dropped_for_weights_it_was_not_fitted_on(tmp_path):
     (tmp_path / "audio_cnn.pt").write_bytes(b"weights")
     good = hashlib.sha256(b"weights").hexdigest()[:16]
-    cal = CAL.model_copy(update={"checkpoints": {"audio_cnn.pt": good, "xception_ft.pt": "0" * 16, "bilstm.pt": "0" * 16}})
+    cal = CAL.model_copy(update={"checkpoints": {"audio_cnn.pt": good, "xception_ft.pt": "0" * 16, "bilstm.pt": "0" * 16},
+                                 "audio_preprocessing": AUDIO_PREPROCESSING})
     kept, stale = matching_weights(cal, tmp_path)
     assert list(kept.modalities) == [Modality.AUDIO] and sorted(stale) == ["visual", "visual_temporal"]
+    old = cal.model_copy(update={"audio_preprocessing": ""})          # same weights, earlier preprocessing
+    assert "audio" in matching_weights(old, tmp_path)[1]
 
 
 def test_padded_tail_chunk_is_never_flagged(tmp_path):

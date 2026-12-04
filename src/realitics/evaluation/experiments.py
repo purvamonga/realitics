@@ -14,7 +14,7 @@ from sklearn.metrics import roc_auc_score
 from ..fusion.calibration import Calibration, ModalityCalibration, calibrate, decision_config
 from ..fusion.decide import decide
 from ..fusion.types import DecisionConfig
-from ..schemas import Label, Modality, ModalityResult, Status
+from ..schemas import AUDIO_PREPROCESSING, Label, Modality, ModalityResult, Status
 
 REAL = "RealVideo-RealAudio"
 MIN_AUC = 0.75               # a modality below this validation AUC is shown but may not vote
@@ -86,7 +86,7 @@ def fit_calibration(val_rows: list[dict], modalities: list[Modality], source: st
         rt = min(real_threshold(f["p"][f["y"] == 1]), ft)
         out[m] = ModalityCalibration(a=f["a"], b=f["b"], fake_threshold=ft, real_threshold=rt, gate=bool(f["gate"]),
                                      val_auc=round(f["auc"], 4), n_val=len(f["y"]))
-    return Calibration(frozen=True, source=source, modalities=out)
+    return Calibration(frozen=True, source=source, audio_preprocessing=AUDIO_PREPROCESSING, modalities=out)
 
 
 def variant_config(base: DecisionConfig, mods: list[Modality]) -> DecisionConfig:
