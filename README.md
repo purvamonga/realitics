@@ -59,7 +59,8 @@ A model that is missing is simply not run, and the report says so.
 
 `configs/calibration.yaml` was fitted for the retrained face models (`xception_favc.pt` and `bilstm_favc.pt`,
 produced by the Kaggle evaluation). Save them as `models/xception_ft.pt` and `models/bilstm.pt`. With any other
-face weights the face calibration is ignored, the report says so, and no video can be called `LIKELY_REAL`.
+face weights the face calibration is ignored, the report says so, and no video can be called `LIKELY_REAL`. Running
+`scripts/prepare_models.py` again overwrites both files with the original notebook weights.
 
 ## Run
 
