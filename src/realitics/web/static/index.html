@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Realitics</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="bar">
+  <span class="brand">Realitics</span>
+  <span class="tag">Explainable deepfake analysis</span>
+  <button type="button" id="again" class="btn quiet" hidden>Analyze another video</button>
+</header>
+
+<main id="main">
+  <section id="intake" aria-labelledby="intake-title">
+    <h1 id="intake-title">What does the evidence in this video suggest?</h1>
+    <p class="lead">Face, voice and lip-sync are examined separately, then combined. When the evidence is weak or
+      conflicting, the answer is <strong>Uncertain</strong>.</p>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept=".mp4,.mov,.avi,.mkv,.webm,video/*">
+      <span class="drop-title">Choose a video or drop it here</span>
+      <span class="muted">MP4, MOV, AVI, MKV or WebM. It is analyzed on this computer.</span>
+    </label>
+    <p id="system-note" class="muted"></p>
+  </section>
+
+  <section id="progress" hidden aria-live="polite">
+    <div class="spinner" aria-hidden="true"></div>
+    <p id="progress-text">Uploading</p>
+    <ol class="steps">
+      <li data-step="upload">Upload</li>
+      <li data-step="queued">Queue</li>
+      <li data-step="running">Analysis</li>
+      <li data-step="done">Report</li>
+    </ol>
+  </section>
+
+  <p id="error" class="error" role="alert" hidden></p>
+
+  <div id="report" hidden>
+    <section class="verdict panel" aria-labelledby="verdict-title">
+      <div>
+        <h2 id="verdict-title" class="eyebrow">Overall assessment</h2>
+        <p id="verdict" class="badge" tabindex="-1"></p>
+        <p id="verdict-note"></p>
+        <ul id="verdict-reasons" class="reasons"></ul>
+      </div>
+      <p class="muted">This is a model-based assessment of specific traces. It is not proof, and the scores are not
+        the probability that the video was manipulated.</p>
+    </section>
+
+    <section class="panel overview" aria-labelledby="overview-title">
+      <h2 id="overview-title">Video</h2>
+      <video id="player" controls preload="metadata"></video>
+      <dl id="facts"></dl>
+      <ul id="warnings" class="warnings"></ul>
+    </section>
+
+    <section class="panel" aria-labelledby="modalities-title">
+      <h2 id="modalities-title">Results by modality</h2>
+      <div id="cards" class="cards"></div>
+    </section>
+
+    <section class="panel" aria-labelledby="timeline-title">
+      <h2 id="timeline-title">Evidence timeline</h2>
+      <p class="muted">Each mark is a measurement. Taller marks are higher model scores; outlined marks with a flag
+        crossed a validated threshold. Select a mark to jump the video there.</p>
+      <div id="timeline"></div>
+      <p id="mark-detail" class="muted" aria-live="polite"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="explain-title">
+      <h2 id="explain-title">Explanation</h2>
+      <h3>What was measured</h3>
+      <ul id="findings" class="statements"></ul>
+      <details><summary>How to read these measurements</summary><ul id="background" class="statements"></ul></details>
+      <details><summary>Limitations</summary><ul id="limitations" class="statements"></ul></details>
+      <details><summary>Related research</summary>
+        <p class="muted">Context from published papers. It never changes a score or the assessment.</p>
+        <ul id="research" class="statements"></ul>
+        <ol id="citations" class="citations"></ol>
+      </details>
+    </section>
+
+    <section class="panel" aria-labelledby="tech-title">
+      <h2 id="tech-title">Technical analysis</h2>
+      <details><summary>Calibration and thresholds</summary><div id="calibration" class="scroll"></div></details>
+      <details><summary>Segment scores</summary><div id="series" class="scroll"></div></details>
+      <details><summary>Run details</summary><dl id="run"></dl></details>
+      <p><a id="dl-json" class="btn">Download JSON report</a> <a id="dl-html" class="btn quiet">Download HTML report</a></p>
+    </section>
+  </div>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
