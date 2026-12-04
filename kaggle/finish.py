@@ -1,19 +1,22 @@
 """Finish an evaluation from an earlier run's visual scores, in stages that survive a cancelled session.
 
 Needs the datasets used by evaluate.py plus the earlier run's output (scores.csv, xception_favc.pt,
-bilstm_favc.pt). Stage 1 scores the voice model (minutes) and prints calibration and the E1-E3 results.
-Stage 2 scores lip-sync, printing every clip, then prints the final results. Everything needed is printed
-to the log, because a cancelled Kaggle run keeps its log but not its output files.
+bilstm_favc.pt). Stage 1 scores the voice model (a few minutes) and prints calibration and the E1-E3
+results. Stage 2 scores lip-sync and prints results for the clips done so far every 100 clips. Clips are
+visited in a fixed random order, so any prefix is an unbiased sample. Everything is printed to the log,
+because a cancelled Kaggle run keeps its log but not its output files.
 
     !python /kaggle/temp/realitics/kaggle/finish.py
 """
 import csv
 import glob
 import os
+import random
 import shutil
 import subprocess
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -71,8 +74,6 @@ def main():
     for src, dst in (("xception_favc.pt", "xception_ft.pt"), ("bilstm_favc.pt", "bilstm.pt")):
         shutil.copy(find(src), E.ROOT / "models" / dst)
     lipsync = os.environ.get("REALITICS_LIPSYNC", "1") != "0"
-    if lipsync:
-        subprocess.run([sys.executable, str(E.ROOT / "scripts" / "setup_lipsync.py")], check=True)
 
     from realitics.analyzers.audio import build_audio_analyzer
     from realitics.analyzers.context import AnalysisContext
@@ -84,11 +85,19 @@ def main():
     from realitics.preprocess import load_config as load_pre
     from realitics.schemas import Modality
 
-    rows, counts = E.load_metadata()
-    held = [r for r in rows if r["split"] in ("val", "test")]
+    # the earlier run already removed duplicate clips, so its ids define the set (no re-hashing needed)
     earlier = {r["id"]: r for r in csv.DictReader(open(find("scores.csv"), newline="", encoding="utf-8"))}
-    missing = [E.clip_id(r) for r in held if E.clip_id(r) not in earlier]
-    assert not missing, f"earlier scores lack {len(missing)} clips, e.g. {missing[:2]}"
+    meta = find("development_2000/metadata.csv")
+    rows = list(csv.DictReader(open(meta, newline="", encoding="utf-8")))
+    for r in rows:
+        r["path"] = str(Path(meta).parent / r["relative_path"])
+    held = [r for r in rows if r["split"] in ("val", "test") and E.clip_id(r) in earlier]
+    assert len(held) == len(earlier), f"{len(earlier)} earlier scores but {len(held)} matching clips"
+    ids = {s: {r["identity"] for r in rows if r["split"] == s} for s in ("train", "val", "test")}
+    assert ids["val"].isdisjoint(ids["test"]) and ids["train"].isdisjoint(ids["val"] | ids["test"]), "identity leakage"
+    random.Random(0).shuffle(held)
+    counts = Counter(f"{r['split']}/{r['category']}" for r in held)
+    print(f"{len(held)} validation and test clips; identity-disjoint splits confirmed", flush=True)
     scored = []
     for r in held:
         old = earlier[E.clip_id(r)]
@@ -116,6 +125,7 @@ def main():
     if not lipsync:
         return
 
+    subprocess.run([sys.executable, str(E.ROOT / "scripts" / "setup_lipsync.py")], check=True)
     from realitics.analyzers.lipsync import build_lipsync_analyzer
     sync = build_lipsync_analyzer("configs/lipsync.yaml", "configs/faces.yaml")
     faces_cfg = load_faces("configs/faces.yaml")
@@ -129,7 +139,10 @@ def main():
             put(rec, result)
             print(f"LS {n} {rec['id']} {result.status.value} {rec['lipsync_rel']} {rec['lipsync_raw']}", flush=True)
         shutil.rmtree(E.WORK / "media", ignore_errors=True)
-    report(scored, visual + [Modality.AUDIO, Modality.LIPSYNC], counts, "FINAL", lipsync=True)
+        if n % 100 == 0 or n == len(held):
+            part = scored[:n]
+            report(part, visual + [Modality.AUDIO, Modality.LIPSYNC],
+                   Counter(f"{x['split']}/{x['category']}" for x in part), f"AFTER-{n}", lipsync=True)
 
 
 if __name__ == "__main__":
