@@ -17,7 +17,7 @@ from sklearn.metrics import roc_auc_score
 
 from realitics import nets
 
-SEED, FRAME_BATCH, XC_EPOCHS, LSTM_EPOCHS = 42, 32, 6, 20
+SEED, FRAME_BATCH, XC_EPOCHS, LSTM_EPOCHS = 42, 32, 4, 8
 
 
 def crops(rows, mtcnn):
@@ -112,7 +112,7 @@ def train(rows, models_dir, out_dir):
             best, best_state, stale = auc, copy.deepcopy(xc.state_dict()), 0
         else:
             stale += 1
-            if stale >= 2:
+            if stale >= 1:
                 break
     xc.load_state_dict(best_state)
     torch.save(best_state, out_dir / "xception_favc.pt")
