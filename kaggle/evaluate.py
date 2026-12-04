@@ -109,6 +109,9 @@ def score(rows, pipeline, label):
                 rec[f"{k}_raw"] = "" if m.raw_score is None else m.raw_score
                 if m.status.value == "UNAVAILABLE":
                     rec[f"{k}_why"] = m.status_reason
+        broken = [f"{k}: {v}" for k, v in rec.items() if k.endswith("_why") and str(v).startswith("analyzer error")]
+        if broken and n <= 20:                                  # a code fault, not a property of the clip
+            raise SystemExit(f"stopping early, an analyzer is failing: {broken}")
         out.append(rec)
         shutil.rmtree(WORK / "media", ignore_errors=True)
         if n % 50 == 0 or n == len(rows):
@@ -256,6 +259,11 @@ def main():
         md += f"\n## {title}\n\n```json\n{json.dumps(table, indent=1)}\n```\n"
     (OUT / "results.md").write_text(md, encoding="utf-8")
     (OUT / "results.json").write_text(json.dumps({"per_modality": per_mod, "variants": variants, "extra": extra}, indent=1))
+    for m in cal.modalities.values():
+        assert m.n_val > 0
+    absent = [m.value for m in all_mods if (lipsync or m.value != "lipsync") and m not in cal.modalities]
+    if absent:
+        print("WARNING: no calibration could be fitted for:", absent)
     errors = Counter(r.get("error") for r in scored if r.get("error"))
     whys = Counter(v for r in scored for k, v in r.items() if k.endswith("_why"))
     print("pipeline errors:", dict(errors))
