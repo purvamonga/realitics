@@ -17,6 +17,9 @@ Test split of FakeAVCeleb, identity-disjoint. Details and caveats: [docs/results
 | Face + face over time | 0.809 | 67.0% | 4.1% |
 | Face + face over time + voice | 0.999 | 99.6% | 8.1% |
 
+Lip-sync was measured too (validation AUC 0.745) and stays just under the 0.75 bar to vote, so it is shown in
+reports but does not change the verdict.
+
 **Scope:** these numbers, and the shipped calibration, apply to FakeAVCeleb-style talking-face clips. The face
 model was retrained on that dataset; the earlier FaceForensics++-style model scores only 0.56 AUC on it. On
 other footage expect false alarms.

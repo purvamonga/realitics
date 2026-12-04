@@ -2,7 +2,7 @@
 
 **This file is updated during execution.** After each completed task, the agent updates §3 (status), §4 (log), and, where relevant, §5 (decisions) and §6 (open questions) *before* moving on. A task is not "done" until this file reflects it.
 
-Last updated: 2026-12-02 (stages 1-3, lip-sync, 6, 8, 10 and explanation built; nothing run on real video)
+Last updated: 2026-12-04 (all analyzers, fusion, calibration, dashboard and evaluation done; see docs/results.md)
 
 ---
 
@@ -107,6 +107,7 @@ Status values: `NOT STARTED` · `IN PROGRESS` · `BLOCKED` · `DONE`
 | 2026-12-02 | Stage 3 / Plan 2.3-2.4 | Built face stage: `faces/{types,geometry,tracker,quality,detectors,pipeline,__main__}.py`, `configs/faces.yaml`, `tests/test_faces.py` | `pytest`: 79 passed (22 new). Installed numpy (global Python). OpenCV detectors (Haar, YuNet) were NOT run; tracking/quality/crop logic is tested with scripted detectors. Quality thresholds and crop margins are UNCALIBRATED placeholders. | see paths |
 | 2026-12-02 | Phase 3.3 | Built lip-sync analyzer: `analyzers/{context,base}.py`, `analyzers/lipsync/{config,features,scorer,analyzer}.py`, `configs/lipsync.yaml`, `read_wav_f32`, schema fields `score_semantics`/`details`, `notebooks/10_run_lipsync.py`, `tests/test_lipsync.py` | `pytest`: 95 passed, 1 skipped (real librosa mel test: numba cannot load locally, same missing VC++ runtime as torch). Verified: crop geometry, frame/channel ordering, window planning, offset scan finds an injected 5-frame shift, UNAVAILABLE paths, evidence passes the explanation verifier. NOT verified: the real SyncNet (torch never run), real mel fidelity, any real video. Mismatch threshold intentionally unset. | see paths |
 | 2026-12-02 | Stages 6, 8, 10 | Built `fusion/{types,aggregate,decide}.py`, `configs/fusion.yaml`, `report/{types,builder,html}.py`, `pipeline.py` (+ `build_default_pipeline`), `__main__.py`, tests `test_fusion/test_report/test_pipeline`. Moved `Report` out of `schemas.py` into `report/types.py` (`ForensicReport`). | `pytest`: 121 passed, 1 skipped. Pipeline verified end-to-end with FAKE ffprobe/ffmpeg/detector/frames only. The shipped decision config has `thresholds_frozen: false`, so every real run is UNCERTAIN until calibration + threshold selection (Phase 5) are done. No real video has been processed. | see paths |
+| 2026-12-04 | Phases 1, 3-5, 7, 8 | Merged the research branch; added face and voice analyzers, calibration, new fusion policy, web dashboard and Kaggle evaluation scripts; retrained the face model on FakeAVCeleb | `pytest` passes. E1-E3 and lip-sync measured on FakeAVCeleb (identity-disjoint). Original face model does not transfer (test AUC 0.56); retrained model is in-domain only. Lip-sync below the voting bar. Not verified: genuine footage outside FakeAVCeleb; the retrained face weights have not been run on the local machine. The status table in section 3 predates this entry. | `docs/results.md`, `docs/final-plan.md` |
 
 ---
 
