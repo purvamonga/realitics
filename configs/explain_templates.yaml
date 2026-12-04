@@ -6,6 +6,12 @@
 # If a field is missing for an evidence item, the default template is used instead.
 default: "{modality} analysis ({source_model}) measured {type} = {measured_value} from {t_start} s to {t_end} s; {confidence_text}."
 templates:
+  "visual.face_artifact:mean_frame_score": "The frame-level face model ({source_model}) gave a mean fake score of {measured_value} over {n_frames} face crops from {frames_sampled} sampled frames between {t_start} s and {t_end} s. This is a model output, not a probability of manipulation."
+  "visual.face_artifact:high_frame": "The face model scored the frame at {t_start} s at {measured_value}; after calibration this is {calibrated_value}, at or above the validated threshold {calibrated_threshold} ({source_model})."
+  "audio.synthetic_speech:clip_score": "The audio model's synthetic-speech score for the clip was {measured_value}, from {segments_analyzed} segment(s) between {t_start} s and {t_end} s. This is a model score, not a probability that the speech is synthetic, and it does not identify the speaker."
+  "audio.synthetic_speech:high_segment": "Audio segment {t_start} s to {t_end} s had a synthetic-speech score of {measured_value}; after calibration this is {calibrated_value}, at or above the validated threshold {calibrated_threshold} ({source_model})."
+  "lipsync.sync_confidence:clip_sync": "SyncNet sync confidence was {measured_value} over {n_windows} speech windows between {t_start} s and {t_end} s: the score at zero offset ({score_at_zero}) minus the median score across offsets ({median_offset_score}). Higher means mouth movement and speech agree more; it is a synchronisation measure, not a probability of manipulation."
+  crossmodal.disagreement: "Face-based and voice-based results disagree: the face side is {face_assessment} and the voice side is {voice_assessment}. A video can be manipulated in one stream only."
   visual.face_artifact: "Facial-region artifacts consistent with manipulation were scored {measured_value} between {t_start} s and {t_end} s ({source_model}; {confidence_text})."
   temporal.instability: "Facial appearance or movement was unstable over {duration} s, from {t_start} s to {t_end} s (anomaly score {measured_value}; {source_model}; {confidence_text})."
   audio.synthetic_speech: "The audio model's synthetic-speech score was {measured_value} from {t_start} s to {t_end} s ({source_model}; {confidence_text})."

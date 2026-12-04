@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable
+from typing import Any, Callable, Optional
 
 from .analyzers.base import Analyzer
 from .analyzers.context import AnalysisContext
@@ -12,6 +12,7 @@ from .explain import ExplanationEngine
 from .faces import analyze_faces
 from .faces.types import FacesConfig
 from .fusion import aggregate, decide
+from .fusion.calibration import Calibration, calibrate, cross_modal, decision_config, load_calibration
 from .fusion.types import FusionConfig
 from .ingest import ingest
 from .ingest.types import IngestConfig
@@ -36,6 +37,7 @@ class Pipeline:
     ingest_runner: Any = None
     preprocess_runner: Any = None
     resizer: Any = None
+    calibration: Optional[Calibration] = None
 
     def run(self, video_path: str, work_dir: str) -> ForensicReport:
         t, timings = time.perf_counter(), {}
@@ -71,20 +73,26 @@ class Pipeline:
             except Exception as ex:                      # one broken analyzer must not sink the report
                 results.append(ModalityResult(modality=a.modality, status=Status.UNAVAILABLE,
                                               status_reason=f"analyzer error: {type(ex).__name__}: {ex}"))
+        results = calibrate(results, self.calibration)
+        cross = cross_modal(results, self.calibration)
+        if cross is not None:
+            results.append(cross)
         lap("analyzers")
 
         media = ing.media
         agg = aggregate(results, media.duration_s, self.fusion_cfg.aggregation); lap("aggregate")
         multi = bool(faces.ok and faces.analysis.ambiguous)
-        decision = decide(results, self.fusion_cfg.decision, multiple_faces=multi); lap("decide")
+        dcfg = decision_config(self.fusion_cfg.decision, self.calibration)
+        decision = decide(results, dcfg, multiple_faces=multi); lap("decide")
         evidence = [e for r in results for e in r.evidence]
         explanation = self.explainer.explain(evidence, decision); lap("explain")
         return build_report(media, warnings, results, agg, decision, explanation,
                             self.fusion_cfg.decision.expected_modalities, chash, timings)
 
 
-def build_default_pipeline(root: str = ".", lipsync: bool = False) -> Pipeline:
-    """Production wiring from the configs/ folder. Needs OpenCV (+ torch and the Wav2Lip clone for lipsync)."""
+def build_default_pipeline(root: str = ".", lipsync: Optional[bool] = None, models: bool = True) -> Pipeline:
+    """Production wiring from configs/ and models/. A model whose files are missing is simply not run, and
+    the report lists that modality as not analyzed. lipsync: None = run it if its files are present."""
     from pathlib import Path
 
     from .explain import build_engine
@@ -99,10 +107,23 @@ def build_default_pipeline(root: str = ".", lipsync: bool = False) -> Pipeline:
     paths = [str(r / "configs" / f"{n}.yaml") for n in names]
     faces_cfg = load_faces(r / "configs/faces.yaml")
     analyzers: list[Analyzer] = []
+    if models:
+        xc, bl, au = (r / "models" / n for n in ("xception_ft.pt", "bilstm.pt", "audio_cnn.pt"))
+        if xc.is_file() and bl.is_file():
+            from .analyzers.visual import build_visual_analyzers
+            analyzers += build_visual_analyzers(str(xc), str(bl))
+        if au.is_file():
+            from .analyzers.audio import build_audio_analyzer
+            analyzers.append(build_audio_analyzer(str(au)))
+    if lipsync is None:
+        lipsync = models and (r / "models/lipsync_expert.pth").is_file() and (r / "third_party/Wav2Lip").is_dir()
     if lipsync:
         from .analyzers.lipsync import build_lipsync_analyzer
         analyzers.append(build_lipsync_analyzer(str(r / "configs/lipsync.yaml"), str(r / "configs/faces.yaml")))
         paths.append(str(r / "configs/lipsync.yaml"))
+    cal_path = r / "configs/calibration.yaml"
+    if cal_path.is_file():
+        paths.append(str(cal_path))
     return Pipeline(load_ingest(r / "configs/ingest.yaml"), load_pre(r / "configs/preprocess.yaml"), faces_cfg,
                     load_fusion(r / "configs/fusion.yaml"), build_detector(faces_cfg.detector), OpenCVFrameSource,
-                    build_engine(root=root), analyzers, paths)
+                    build_engine(root=str(r)), analyzers, paths, calibration=load_calibration(cal_path))

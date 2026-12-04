@@ -18,8 +18,8 @@ class SyncScorer(Protocol):
 
 
 class SyncNetScorer:
-    """The fine-tuned Wav2Lip SyncNet_color. Needs torch and a clone of the Wav2Lip repo (research use)."""
-    model_id = "wav2lip-syncnet-finetuned"
+    """Wav2Lip SyncNet_color. Needs torch and a clone of the Wav2Lip repo (research use)."""
+    model_id = "wav2lip-syncnet-pretrained"
 
     def __init__(self, checkpoint: str, wav2lip_repo: str, device: str = "auto", batch_size: int = 256):
         try:

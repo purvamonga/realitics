@@ -215,4 +215,4 @@ def test_report_shows_basis_strength_conditions_and_not_run_reason(engine):
     h = render_html(rep)
     assert "Research basis [1] (measured result): " in h and "Conditions: " in h and "Datasets: " in h
     assert "not the performance of the Realitics models" in h
-    assert h.count("covered only by the combined visual_temporal result") == 2      # visual and temporal rows
+    assert h.count("covered only by the combined visual_temporal result") == 1      # the frame-level visual row

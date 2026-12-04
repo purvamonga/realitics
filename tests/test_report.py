@@ -25,7 +25,7 @@ def test_report_roundtrips_through_json():
     r = sample_report()
     back = ForensicReport.model_validate_json(r.model_dump_json())
     assert back.status == "complete" and back.decision.label.value == "UNCERTAIN" and back.timeline[0].evidence_ids == ["lipsync-0"]
-    assert set(m.value for m in r.modalities_not_run) == {"visual", "temporal", "audio"}
+    assert set(m.value for m in r.modalities_not_run) == {"visual", "visual_temporal", "audio"}
 
 
 def test_error_report_has_no_verdict():

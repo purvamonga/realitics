@@ -17,4 +17,9 @@ work/
 out/
 .env
 *.key
-research_papers/*.pdf
+research_papers/*.pdf# third-party code fetched by scripts/setup_lipsync.py (research use)
+third_party/
+*.part
+*.part[0-9]*
+# local assistant settings
+.claude/
