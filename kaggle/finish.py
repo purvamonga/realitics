@@ -7,6 +7,9 @@ visited in a fixed random order, so any prefix is an unbiased sample. Everything
 because a cancelled Kaggle run keeps its log but not its output files.
 
     !python /kaggle/temp/realitics/kaggle/finish.py
+
+With --lipsync-only it skips the voice stage and prints the lip-sync analysis's own validation and test AUC
+every 25 clips, which is enough to tell whether it may vote.
 """
 import csv
 import glob
@@ -71,6 +74,22 @@ def ex_min():
     return MIN_RELIABILITY
 
 
+def lipsync_auc(part):
+    """Own-label AUC (manipulated vs genuine) of the lip-sync score alone, on the clips scored so far."""
+    from sklearn.metrics import roc_auc_score
+
+    from realitics.evaluation import experiments as ex
+    for split in ("val", "test"):
+        sub = [x for x in part if x["split"] == split]
+        for gate, rows in (("all scored", [x for x in sub if x.get("lipsync_raw") not in (None, "")]),
+                           ("passing quality gate", [x for x in sub if x.get("lipsync_raw") not in (None, "")
+                                                      and float(x["lipsync_rel"]) >= ex_min()])):
+            y = [x["category"] != ex.REAL for x in rows]
+            if len(set(y)) == 2:                      # higher sync confidence means more likely genuine
+                auc = roc_auc_score(y, [-float(x["lipsync_raw"]) for x in rows])
+                print(f"LIPSYNC-AUC {split} ({gate}): {auc:.3f} on {len(rows)} clips, {sum(y)} manipulated", flush=True)
+
+
 def put(rec, result, factor=1.0):
     k = result.modality.value
     rec[f"{k}_status"], rec[f"{k}_rel"] = result.status.value, round(result.reliability * factor, 4)
@@ -81,9 +100,11 @@ def main():
     E.ensure_deps()
     E.OUT.mkdir(parents=True, exist_ok=True)
     os.chdir(E.ROOT)
-    E.collect_checkpoints()
-    for src, dst in (("xception_favc.pt", "xception_ft.pt"), ("bilstm_favc.pt", "bilstm.pt")):
-        shutil.copy(find(src), E.ROOT / "models" / dst)
+    only_sync = "--lipsync-only" in sys.argv
+    if not only_sync:                                     # lip-sync alone needs no face or voice weights
+        E.collect_checkpoints()
+        for src, dst in (("xception_favc.pt", "xception_ft.pt"), ("bilstm_favc.pt", "bilstm.pt")):
+            shutil.copy(find(src), E.ROOT / "models" / dst)
     lipsync = os.environ.get("REALITICS_LIPSYNC", "1") != "0"
 
     from realitics.analyzers.audio import build_audio_analyzer
@@ -117,14 +138,14 @@ def main():
                        "multiple_faces": old.get("multiple_faces", ""), **keep})
 
     icfg, pcfg = load_ingest("configs/ingest.yaml"), load_pre("configs/preprocess.yaml")
-    audio = build_audio_analyzer(str(E.ROOT / "models" / "audio_cnn.pt"))
+    audio = None if only_sync else build_audio_analyzer(str(E.ROOT / "models" / "audio_cnn.pt"))
 
     def prepared(r):
         pre = prepare(ingest(r["path"], icfg), str(E.WORK / "media"), pcfg)
         return pre.prepared if pre.ok else None
 
     t0 = time.time()
-    for n, (r, rec) in enumerate(zip(held, scored), 1):
+    for n, (r, rec) in enumerate([] if only_sync else zip(held, scored), 1):
         p = prepared(r)
         if p is not None:
             put(rec, audio.analyze(AnalysisContext(p, None)))
@@ -132,7 +153,8 @@ def main():
         if n % 50 == 0 or n == len(held):
             print(f"voice: {n}/{len(held)} clips, {time.time() - t0:.0f} s", flush=True)
     visual = [Modality.VISUAL, Modality.VISUAL_TEMPORAL]
-    report(scored, visual + [Modality.AUDIO], counts, "STAGE1", lipsync=False)
+    if not only_sync:
+        report(scored, visual + [Modality.AUDIO], counts, "STAGE1", lipsync=False)
     if not lipsync:
         return
 
@@ -150,6 +172,10 @@ def main():
             put(rec, result)
             print(f"LS {n} {rec['id']} {result.status.value} {rec['lipsync_rel']} {rec['lipsync_raw']}", flush=True)
         shutil.rmtree(E.WORK / "media", ignore_errors=True)
+        if only_sync:
+            if n % 25 == 0 or n == len(held):
+                lipsync_auc(scored[:n])
+            continue
         if n % 50 == 0 or n == len(held):
             part = scored[:n]
             voting = sum(float(x.get("lipsync_rel") or 0) >= ex_min() for x in part)
