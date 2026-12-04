@@ -15,6 +15,7 @@ validation numbers are printed: the test table is read after the acceptance chec
 import copy
 import csv
 import glob
+import hashlib
 import os
 import random
 import subprocess
@@ -34,9 +35,40 @@ N = 48000
 DEMO_IDS = ("id01051", "id01210", "id00842", "id06807")
 
 
-def load_wave(path):
+def load_clip(path):
+    """(md5 of the file, mono 16 kHz float32 audio)."""
     cmd = ["ffmpeg", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"]
-    return np.frombuffer(subprocess.run(cmd, capture_output=True, check=True).stdout, np.float32).copy()
+    wave = np.frombuffer(subprocess.run(cmd, capture_output=True, check=True).stdout, np.float32).copy()
+    return hashlib.md5(Path(path).read_bytes()).hexdigest(), wave
+
+
+def load_dataset(workers):
+    """Metadata rows and their audio, read once each. Same duplicate rule and split check as evaluate.py."""
+    meta = glob.glob(f"{E.INPUT}/**/development_2000/metadata.csv", recursive=True)
+    assert meta, "dataset realitics-fakeavceleb-2000 is not attached"
+    rows = list(csv.DictReader(open(meta[0], newline="", encoding="utf-8")))
+    for r in rows:
+        r["path"] = str(Path(meta[0]).parent / r["relative_path"])
+    t0, clips = time.time(), []
+    with Pool(workers) as pool:
+        for clip in pool.imap(load_clip, [r["path"] for r in rows], chunksize=4):
+            clips.append(clip)
+            if len(clips) % 400 == 0:
+                print(f"decoded {len(clips)}/{len(rows)} clips, {time.time() - t0:.0f} s", flush=True)
+    cats = {}
+    for r, (digest, _) in zip(rows, clips):
+        cats.setdefault(digest, set()).add(r["category"])
+    seen, keep, waves = set(), [], []
+    for r, (digest, wave) in zip(rows, clips):
+        if len(cats[digest]) == 1 and digest not in seen:
+            seen.add(digest)
+            keep.append(r)
+            waves.append(wave)
+    ids = {s: {r["identity"] for r in keep if r["split"] == s} for s in ("train", "val", "test")}
+    for a, b in (("train", "val"), ("train", "test"), ("val", "test")):
+        assert ids[a].isdisjoint(ids[b]), f"identity leakage between {a} and {b}"
+    print(f"{len(rows)} rows, {len(keep)} after removing duplicates; identity-disjoint splits confirmed", flush=True)
+    return keep, waves
 
 
 def augment(x, rng):
@@ -116,14 +148,10 @@ def main():
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     workers = os.cpu_count() or 2
 
-    rows, _ = E.load_metadata()
+    rows, waves = load_dataset(workers)
     for ident in DEMO_IDS:                        # are the demo clips' identities part of training?
         splits = Counter(r["split"] for r in rows if r["identity"] == ident)
         print(f"demo identity {ident}: {dict(splits) or 'not in this dataset'}")
-    t0 = time.time()
-    with Pool(workers) as pool:
-        waves = pool.map(load_wave, [r["path"] for r in rows], chunksize=8)
-    print(f"decoded {len(waves)} clips in {time.time() - t0:.0f} s", flush=True)
 
     train, labels = [], []
     for r, w in zip(rows, waves):
@@ -182,7 +210,7 @@ def main():
     cal = ex.fit_calibration(val, mods, source)
     cal.caveat = previous.caveat
     cal.checkpoints = {**{k: v for k, v in previous.checkpoints.items() if k.startswith(("xception", "bilstm"))},
-                       "audio_cnn.pt": __import__("hashlib").sha256((E.OUT / "audio_cnn_v4.pt").read_bytes()).hexdigest()[:16]}
+                       "audio_cnn.pt": hashlib.sha256((E.OUT / "audio_cnn_v4.pt").read_bytes()).hexdigest()[:16]}
     text = ("# Written by kaggle/train_audio.py from the VALIDATION split. Do not edit by hand.\n"
             + yaml.safe_dump(cal.model_dump(mode="json"), sort_keys=False, width=1000))
     (E.OUT / "calibration.yaml").write_text(text, encoding="utf-8")
