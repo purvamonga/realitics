@@ -22,7 +22,7 @@ import subprocess
 import sys
 import time
 from collections import Counter
-from multiprocessing import Pool
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -33,6 +33,16 @@ import evaluate as E  # noqa: E402  (sets up paths and shared helpers)
 SEED, EPOCHS, BATCH, LR = 0, int(os.environ.get("REALITICS_AUDIO_EPOCHS", "30")), 64, 1e-3
 N = 48000
 DEMO_IDS = ("id01051", "id01210", "id00842", "id06807")
+DEMO_MD5 = {"id01051 genuine": "f2bbcb4b11afb0e1b45901d95ffee76d", "id01210 genuine": "5504f8f9614b7b507ed998b577d66d39",
+            "id00842 fake": "e63bb43d7dfc5e27c98f3d120918e209", "id06807 fake": "f1da95e818aaf18664247200dda2dd28"}
+
+
+def machine(label):
+    """No worker processes are started (parallel decoding kept getting the session killed); report what there is."""
+    cpus = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
+    print(f"{label}: usable cpus {cpus} (host {os.cpu_count()}), "
+          f"memory free {E.mem_gb('/proc/meminfo', 'MemAvailable'):.1f} GB", flush=True)
+    return cpus
 
 
 def load_clip(path):
@@ -42,19 +52,23 @@ def load_clip(path):
     return hashlib.md5(Path(path).read_bytes()).hexdigest(), wave
 
 
-def load_dataset(workers):
-    """Metadata rows and their audio, read once each. Same duplicate rule and split check as evaluate.py."""
+def load_dataset():
+    """Metadata rows and their audio, read once each. Same duplicate rule and split check as evaluate.py.
+    ffmpeg runs as a subprocess, so threads are enough."""
     meta = glob.glob(f"{E.INPUT}/**/development_2000/metadata.csv", recursive=True)
     assert meta, "dataset realitics-fakeavceleb-2000 is not attached"
     rows = list(csv.DictReader(open(meta[0], newline="", encoding="utf-8")))
     for r in rows:
         r["path"] = str(Path(meta[0]).parent / r["relative_path"])
     t0, clips = time.time(), []
-    with Pool(workers) as pool:
-        for clip in pool.imap(load_clip, [r["path"] for r in rows], chunksize=4):
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        for clip in pool.map(load_clip, [r["path"] for r in rows]):
             clips.append(clip)
             if len(clips) % 400 == 0:
                 print(f"decoded {len(clips)}/{len(rows)} clips, {time.time() - t0:.0f} s", flush=True)
+    for name, digest in DEMO_MD5.items():                      # are the exact demo files in the dataset?
+        where = sorted({r["split"] for r, (d, _) in zip(rows, clips) if d == digest})
+        print(f"demo file {name}: {'identical clip in ' + ', '.join(where) if where else 'exact file not in the dataset'}")
     cats = {}
     for r, (digest, _) in zip(rows, clips):
         cats.setdefault(digest, set()).add(r["category"])
@@ -146,9 +160,10 @@ def main():
 
     random.seed(SEED), np.random.seed(SEED), torch.manual_seed(SEED)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    workers = os.cpu_count() or 2
+    torch.set_num_threads(machine("start"))
 
-    rows, waves = load_dataset(workers)
+    rows, waves = load_dataset()
+    machine("after decoding")
     for ident in DEMO_IDS:                        # are the demo clips' identities part of training?
         splits = Counter(r["split"] for r in rows if r["identity"] == ident)
         print(f"demo identity {ident}: {dict(splits) or 'not in this dataset'}")
@@ -168,7 +183,7 @@ def main():
     for epoch in range(EPOCHS):
         data.epoch, t0, total, right = epoch, time.time(), 0.0, 0
         model.train()
-        for x, y in DataLoader(data, BATCH, shuffle=True, num_workers=workers, generator=gen):
+        for x, y in DataLoader(data, BATCH, shuffle=True, num_workers=0, generator=gen):
             y = y.to(dev)
             out = model(nets.log_mel(x).to(dev))
             loss = torch.nn.functional.cross_entropy(out, y)
@@ -181,6 +196,8 @@ def main():
               f"{time.time() - t0:.0f} s", flush=True)
         torch.save(copy.deepcopy(model.state_dict()), E.OUT / "audio_cnn_v4.pt")
     model.eval()
+    print("training done", flush=True)
+    machine("after training")
 
     found = glob.glob(f"{E.INPUT}/**/scores.csv", recursive=True)
     assert found, "attach the dataset holding the visual evaluation's scores.csv"
