@@ -90,7 +90,8 @@ def calibrate(results: list[ModalityResult], cal: Optional[Calibration]) -> list
         if r.modality in SERIES_KEY:
             key, kind = SERIES_KEY[r.modality]
             for k, s in enumerate(r.details.get("series", [])):
-                if c.apply(s["score"]) >= c.fake_threshold:
+                # a zero-padded tail chunk scores high on genuine audio and is not part of the clip score
+                if not s.get("padded") and c.apply(s["score"]) >= c.fake_threshold:
                     evidence.append(Evidence(
                         id=f"{r.modality.value}-{k}", modality=r.modality, type=kind, t_start=s["t_start"],
                         t_end=s["t_end"], frame_start=s.get("frame"), frame_end=s.get("frame"),

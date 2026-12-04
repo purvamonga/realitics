@@ -26,8 +26,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import evaluate as E  # noqa: E402  (sets up paths and shared helpers)
 
 
-CAVEAT = ("Calibrated on FakeAVCeleb talking-face clips only. Behaviour on other kinds of video is untested, "
-          "and false alarms are likely.")
+CAVEAT = ("Calibrated on FakeAVCeleb talking-face clips only. Behaviour on other kinds of video is barely tested, "
+          "and false alarms are possible.")
 
 
 def find(name):

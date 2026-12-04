@@ -22,7 +22,7 @@ reports but does not change the verdict.
 
 **Scope:** these numbers, and the shipped calibration, apply to FakeAVCeleb-style talking-face clips. The face
 model was retrained on that dataset; the earlier FaceForensics++-style model scores only 0.56 AUC on it. On
-other footage expect false alarms.
+other footage behaviour is barely tested: nine genuine clips from one creator raised no false alarm.
 
 ## Setup
 
