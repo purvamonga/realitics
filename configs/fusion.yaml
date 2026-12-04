@@ -2,13 +2,18 @@
 aggregation:
   merge_gap_s: 1.0            # evidence of the same kind closer than this is shown as one timeline event
 decision:
-  # Verdicts are impossible until thresholds are chosen on the VALIDATION split and frozen (guardrail 11-12).
+  # Thresholds and thresholds_frozen come from configs/calibration.yaml (fitted on the VALIDATION split by
+  # kaggle/evaluate.py). Without that file every verdict is UNCERTAIN.
   thresholds_frozen: false
-  fake_threshold: 0.7         # PLACEHOLDER: calibrated score >= this votes FAKE
-  real_threshold: 0.3         # PLACEHOLDER: calibrated score <= this votes REAL
+  fake_threshold: 0.7         # used only for a modality that calibration.yaml does not list
+  real_threshold: 0.3
   min_reliability: 0.3        # a modality less reliable than this cannot vote
-  min_usable_modalities: 2
-  min_agreeing_for_fake: 2
+  min_usable_modalities: 1
+  min_agreeing_for_fake: 1    # fakes are often single-modality (e.g. real face, synthetic voice)
   min_agreeing_for_real: 2
+  fake_overrides_contradiction: true
+  real_coverage:              # LIKELY_REAL needs a usable face result AND a usable voice result
+    - [visual, visual_temporal]
+    - [audio]
   uncertain_if_multiple_faces_for_real: true
-  expected_modalities: [visual, temporal, audio, lipsync]
+  expected_modalities: [visual, visual_temporal, audio, lipsync]

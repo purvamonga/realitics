@@ -14,7 +14,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-ml = ["torch", "librosa", "soundfile", "av"]
+ml = ["torch", "torchvision", "torchaudio", "timm", "opencv-python-headless<5", "librosa", "scipy",
+      "scikit-learn", "pillow", "requests", "tqdm"]   # plus: pip install --no-deps facenet-pytorch
 api = ["fastapi", "uvicorn", "python-multipart"]
 dev = ["pytest"]
 

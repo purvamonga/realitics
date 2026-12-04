@@ -35,6 +35,9 @@ def _extra_fields(refs: dict) -> dict:
     """Template fields from Evidence.raw_refs measurements (adapter output). Only measured values; absent
     keys stay absent, so a template that needs them falls back to the default template."""
     out = {k: _ref_text(v) for k, v in refs.items() if _num(v)}
+    for k in ("face_assessment", "voice_assessment"):          # closed vocabulary from fusion.cross_modal
+        if refs.get(k) in ("suspicious", "unremarkable", "inconclusive"):
+            out[k] = refs[k]
     peak = refs.get("highest_scoring_segment")
     if isinstance(peak, dict) and all(_num(peak.get(k)) for k in ("start", "end", "fake_score")):
         out.update(peak_start=f"{peak['start']:.2f}", peak_end=f"{peak['end']:.2f}", peak_score=fmt(peak["fake_score"]))

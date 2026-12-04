@@ -77,7 +77,7 @@ def test_full_run_produces_an_honest_uncertain_report(tmp_path):
     assert echo.seen.faces is not None and echo.seen.prepared.audio_path
     assert r.timeline and r.explanation.findings and r.config_hash and set(r.timings_s) >= {"ingest", "faces", "decide"}
     assert any("degraded" in x for x in r.decision.uncertainty_reasons)
-    assert {m.value for m in r.modalities_not_run} == {"visual", "temporal", "audio"}
+    assert {m.value for m in r.modalities_not_run} == {"visual", "visual_temporal", "audio"}
 
 
 def test_a_crashing_analyzer_becomes_unavailable_not_a_crash(tmp_path):

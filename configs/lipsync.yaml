@@ -1,7 +1,7 @@
 # Lip-sync analyzer. Model-defining values (crop 0.65, 96 px, 5 frames, 16 mel steps, offsets +-15)
 # come from the SyncNet fine-tuning notebook and must not be changed without retraining.
-checkpoint: models/syncnet_finetuned_best.zip     # a torch state_dict file (the .zip is the torch file itself)
-wav2lip_repo: /kaggle/temp/Wav2Lip                # git clone --depth 1 https://github.com/Rudrabha/Wav2Lip.git (credit Wav2Lip)
+checkpoint: models/lipsync_expert.pth             # pretrained Wav2Lip SyncNet (fine-tuning did not beat it)
+wav2lip_repo: third_party/Wav2Lip                 # scripts/setup_lipsync.py clones it; research / non-commercial use only
 device: auto
 profile: sync                                     # crop profile from configs/faces.yaml (UNCALIBRATED, see Q13)
 crop_fraction: 0.65
