@@ -96,6 +96,23 @@ before any lip-sync accuracy had been computed.
 Fine-tuning this model on the same dataset (separate earlier run) never beat the pretrained weights, and training
 a SyncNet from scratch stayed at chance (validation AUC about 0.50).
 
+## Local check with the deployed weights
+
+Five demo clips from a team member's repository, run on the Windows machine with the retrained face weights
+(hashes matching `configs/calibration.yaml`). This shows the installed system behaves as expected. It is **not**
+an accuracy measurement: the sample is tiny, and the FakeAVCeleb-style clips may have been in the training split.
+
+| Clip | Kind (from its name) | Verdict |
+|---|---|---|
+| `id01051_00322` | no manipulation marker | `LIKELY_REAL` |
+| `id01210_00283` | no manipulation marker | `LIKELY_REAL` |
+| `id00842_..._wavtolip` | lip-synced fake | `LIKELY_FAKE` (face and voice) |
+| `id06807_..._wavtolip` | lip-synced fake | `LIKELY_FAKE` (face and voice) |
+| `585_599` | FaceForensics++-style face swap, 1280x720, no audio | `LIKELY_FAKE` (face) |
+
+The last clip is the only one from outside FakeAVCeleb, and it is manipulated. Genuine footage from outside
+FakeAVCeleb is still untested.
+
 ## Run history
 
 | Notebook version | Outcome |
