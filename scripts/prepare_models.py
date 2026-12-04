@@ -14,11 +14,10 @@ from pathlib import Path
 import numpy as np
 import torch
 
-SAFE = [np.core.multiarray.scalar, np.dtype, type(np.dtype("float64"))]
-try:  # pickles written by numpy 2.x name the module numpy._core
-    SAFE.append((np._core.multiarray.scalar, "numpy._core.multiarray.scalar"))
-except AttributeError:
-    pass
+# exports written under numpy 2 name the module numpy._core, older ones numpy.core
+_SCALAR = (np._core if hasattr(np, "_core") else np.core).multiarray.scalar
+SAFE = [np.dtype, type(np.dtype("float64")), (_SCALAR, "numpy._core.multiarray.scalar"),
+        (_SCALAR, "numpy.core.multiarray.scalar")]
 
 
 def load(src):

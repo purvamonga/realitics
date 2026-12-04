@@ -1,0 +1,99 @@
+# Realitics
+
+Explainable multimodal deepfake analysis. A video is examined by separate face, face-over-time, voice and
+lip-sync analyses; the findings are combined into `LIKELY_FAKE`, `LIKELY_REAL` or `UNCERTAIN`, and every
+sentence of the explanation traces to a recorded measurement.
+
+Project goals and design: [docs/README.md](docs/README.md). Decisions behind the current build:
+[docs/final-plan.md](docs/final-plan.md). Measured performance: [docs/results.md](docs/results.md).
+
+## Setup
+
+Needs Python 3.10 to 3.12 and ffmpeg on the PATH.
+
+```powershell
+python -m venv .venv
+```
+
+```powershell
+.venv\Scripts\python -m pip install -e ".[ml,api,dev]"
+```
+
+```powershell
+.venv\Scripts\python -m pip install --no-deps facenet-pytorch
+```
+
+### Model files
+
+Weights are not in git. Put the training exports (`best_xception_deepfake_new.pt.zip`, `best_bilstm_new.pt.zip`,
+`realitics_audio_cnn_v3_export_model.zip`) in one folder and convert them:
+
+```powershell
+.venv\Scripts\python scripts\prepare_models.py ..
+```
+
+Optional lip-sync model (pretrained Wav2Lip SyncNet, research and non-commercial use only):
+
+```powershell
+.venv\Scripts\python scripts\setup_lipsync.py
+```
+
+A model that is missing is simply not run, and the report says so.
+
+## Run
+
+Dashboard on http://127.0.0.1:8000 (local use only; there is no authentication):
+
+```powershell
+.venv\Scripts\python -m realitics.web
+```
+
+Command line (writes `report.json` and `report.html`):
+
+```powershell
+.venv\Scripts\python -m realitics path\to\video.mp4 out
+```
+
+Tests:
+
+```powershell
+.venv\Scripts\python -m pytest
+```
+
+## How a verdict is reached
+
+1. Each analysis produces a raw score, an input-quality reliability and timestamped measurements.
+2. `configs/calibration.yaml`, fitted on the validation split, maps raw scores to calibrated ones and holds each
+   analysis's thresholds. An analysis whose validation AUC is below 0.75 is shown but may not vote.
+3. One reliable analysis above its threshold gives `LIKELY_FAKE`, and the report names it. Fakes often touch only
+   one stream, so a genuine face does not cancel a synthetic voice.
+4. `LIKELY_REAL` needs a usable face result and a usable voice result, none of them suspicious.
+5. Everything else is `UNCERTAIN`. Without a calibration file every verdict is `UNCERTAIN`.
+
+## Evaluation on Kaggle
+
+Attach the dataset `rashikasehgal/realitics-fakeavceleb-2000` and a dataset holding the three converted
+checkpoints (each may be split into `*.partNN`), enable GPU and internet, and run:
+
+```python
+!git clone -q https://github.com/purvamonga/realitics.git /kaggle/temp/realitics
+!python /kaggle/temp/realitics/kaggle/evaluate.py
+```
+
+It checks that the splits are identity-disjoint, scores validation and test clips through the same code the
+dashboard uses, fits calibration on validation, and writes `calibration.yaml` and `results.md`.
+
+## Limitations
+
+- Scores are model outputs. They are not proof, and not the probability that a video was manipulated.
+- Evaluation uses FakeAVCeleb clips, which are pre-cropped talking faces. Performance on full-frame, heavily
+  compressed or unseen manipulation methods is not established.
+- Only the primary face is analyzed. The face models read at most the first 600 frames.
+- The voice analysis detects synthetic-speech traces. It does not identify the speaker.
+- The face-over-time score combines appearance and change over time; there is no separate pure temporal model.
+
+## Credits
+
+Team work by the repository authors; see the commit history. Lip-sync uses
+[Wav2Lip](https://github.com/Rudrabha/Wav2Lip) (K R Prajwal et al., ACM MM 2020). Face detection for the face
+models uses [facenet-pytorch](https://github.com/timesler/facenet-pytorch).
