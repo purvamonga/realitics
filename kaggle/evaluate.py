@@ -93,30 +93,86 @@ def load_metadata():
     return keep, counts
 
 
-def score(rows, pipeline, label):
-    out, t0 = [], time.time()
+def mem_gb(path, key):
+    try:
+        for line in open(path):
+            if line.startswith(key + ":"):
+                return int(line.split()[1]) / 1e6
+    except OSError:
+        pass
+    return float("nan")
+
+
+def clip_id(row):
+    return row["path"].replace("\\", "/").split("development_2000/")[-1]
+
+
+def score_one(r, pipeline):
+    rec = {"id": clip_id(r), "category": r["category"], "identity": r["identity"], "split": r["split"]}
+    report = pipeline.run(r["path"], str(WORK / "media"))
+    if report.status == "error":
+        rec["error"] = report.error_code
+    else:
+        rec["multiple_faces"] = any("multiple prominent faces" in w for w in report.warnings)
+        for m in report.modality_results:
+            k = m.modality.value
+            rec[f"{k}_status"], rec[f"{k}_rel"] = m.status.value, round(m.reliability, 4)
+            rec[f"{k}_raw"] = "" if m.raw_score is None else m.raw_score
+            if m.status.value == "UNAVAILABLE":
+                rec[f"{k}_why"] = m.status_reason
+    shutil.rmtree(WORK / "media", ignore_errors=True)
+    return rec
+
+
+def read_jsonl(path):
+    return [json.loads(line) for line in open(path, encoding="utf-8")] if Path(path).is_file() else []
+
+
+def worker(todo_path, out_path, lipsync):
+    """Child process: score the listed clips, appending one JSON line per clip as soon as it is done."""
+    from realitics.pipeline import build_default_pipeline
+    os.chdir(ROOT)
+    pipeline = build_default_pipeline(root=str(ROOT), lipsync=lipsync)
+    rows = json.loads(Path(todo_path).read_text())
     for n, r in enumerate(rows, 1):
-        rec = {"id": r["path"].split("development_2000/")[-1], "category": r["category"],
-               "identity": r["identity"], "split": r["split"]}
-        report = pipeline.run(r["path"], str(WORK / "media"))
-        if report.status == "error":
-            rec["error"] = report.error_code
-        else:
-            rec["multiple_faces"] = any("multiple prominent faces" in w for w in report.warnings)
-            for m in report.modality_results:
-                k = m.modality.value
-                rec[f"{k}_status"], rec[f"{k}_rel"] = m.status.value, round(m.reliability, 4)
-                rec[f"{k}_raw"] = "" if m.raw_score is None else m.raw_score
-                if m.status.value == "UNAVAILABLE":
-                    rec[f"{k}_why"] = m.status_reason
+        Path(out_path + ".current").write_text(clip_id(r))
+        print(f"  clip {n}/{len(rows)} {clip_id(r)} | process {mem_gb('/proc/self/status', 'VmRSS'):.2f} GB, "
+              f"machine free {mem_gb('/proc/meminfo', 'MemAvailable'):.1f} GB", flush=True)
+        rec = score_one(r, pipeline)
         broken = [f"{k}: {v}" for k, v in rec.items() if k.endswith("_why") and str(v).startswith("analyzer error")]
         if broken and n <= 20:                                  # a code fault, not a property of the clip
-            raise SystemExit(f"stopping early, an analyzer is failing: {broken}")
-        out.append(rec)
-        shutil.rmtree(WORK / "media", ignore_errors=True)
-        if n % 50 == 0 or n == len(rows):
-            print(f"{label}: {n}/{len(rows)} clips, {time.time() - t0:.0f} s", flush=True)
-    return out
+            print("stopping early, an analyzer is failing:", broken, flush=True)
+            sys.exit(3)
+        with open(out_path, "a", encoding="utf-8") as f:
+            print(json.dumps(rec), file=f)
+
+
+def score(rows, lipsync, label, shard=100):
+    """Score in child processes so that a crash or memory kill costs one clip, not the whole run."""
+    WORK.mkdir(parents=True, exist_ok=True)
+    out, todo = str(WORK / f"{label}.jsonl"), str(WORK / f"{label}.todo.json")
+    t0, killed = time.time(), 0
+    while True:
+        done = {r["id"] for r in read_jsonl(out)}
+        left = [r for r in rows if clip_id(r) not in done]
+        if not left:
+            break
+        Path(todo).write_text(json.dumps(left[:shard]))
+        code = subprocess.run([sys.executable, __file__, "--worker", todo, out, str(int(lipsync))]).returncode
+        print(f"{label}: {len(read_jsonl(out))}/{len(rows)} clips, {time.time() - t0:.0f} s, worker exit {code}", flush=True)
+        if code == 3:
+            raise SystemExit("an analyzer is failing; see the message above")
+        if code != 0:
+            bad = Path(out + ".current").read_text()
+            killed += 1
+            assert killed <= 10, "too many workers died"
+            print(f"worker died (exit {code}) while scoring {bad}; recording that clip as failed", flush=True)
+            row = next(r for r in left if clip_id(r) == bad)
+            with open(out, "a", encoding="utf-8") as f:
+                print(json.dumps({"id": bad, "category": row["category"], "identity": row["identity"],
+                                  "split": row["split"], "error": f"worker_died_{code}"}), file=f)
+    by_id = {r["id"]: r for r in read_jsonl(out)}
+    return [by_id[clip_id(r)] for r in rows]
 
 
 def write_csv(path, rows):
@@ -144,7 +200,7 @@ def rescore_visual(scored, rows, ingest_cfg):
     from realitics.preprocess.types import PreparedMedia
 
     analyzers = build_visual_analyzers(str(ROOT / "models" / "xception_ft.pt"), str(ROOT / "models" / "bilstm.pt"))
-    paths = {r["path"].split("development_2000/")[-1]: r["path"] for r in rows}
+    paths = {clip_id(r): r["path"] for r in rows}
     out, t0 = [], time.time()
     for n, old in enumerate(scored, 1):
         rec = dict(old)
@@ -180,7 +236,8 @@ def main():
     import yaml
 
     from realitics.evaluation import experiments as ex
-    from realitics.pipeline import build_default_pipeline
+    from realitics.fusion import load_config as load_fusion
+    from realitics.ingest import load_config as load_ingest
     from realitics.schemas import Modality
 
     rows, counts = load_metadata()
@@ -189,8 +246,9 @@ def main():
     if limit:                                                   # smoke runs only
         held = held[::max(1, len(held) // limit)]
     (ROOT / "configs" / "calibration.yaml").unlink(missing_ok=True)          # scoring must be uncalibrated
-    pipeline = build_default_pipeline(root=str(ROOT), lipsync=lipsync)
-    scored = score(held, pipeline, "scoring")
+    ingest_cfg = load_ingest(ROOT / "configs" / "ingest.yaml")
+    base = load_fusion(ROOT / "configs" / "fusion.yaml").decision
+    scored = score(held, lipsync, "scoring")
     write_csv(OUT / "scores.csv", scored)
 
     all_mods = list(ex.VARIANTS["E4 + lip-sync (full fusion)"])
@@ -209,11 +267,16 @@ def main():
               json.dumps(ex.per_modality([r for r in scored if r["split"] == "test"], cal)), flush=True)
         import train_visual
 
-        ingest_cfg = pipeline.ingest_cfg
         extra["FaceForensics++ visual model, test"] = ex.per_modality([r for r in scored if r["split"] == "test"], cal)
         gc.collect()
         memory("before training")
-        train_visual.train(rows, ROOT / "models", OUT)
+        earlier = {n: glob.glob(f"{INPUT}/**/{n}", recursive=True) for n in ("xception_favc.pt", "bilstm_favc.pt")}
+        if all(earlier.values()):                              # reuse an earlier run's retrained weights
+            for n, found in earlier.items():
+                shutil.copy(found[0], OUT / n)
+                print("reusing retrained weights from", found[0])
+        else:
+            train_visual.train(rows, ROOT / "models", OUT)
         for name in ("xception_ft.pt", "bilstm.pt"):
             shutil.copy(ROOT / "models" / name, ROOT / "models" / f"ffpp_{name}")
         shutil.copy(OUT / "xception_favc.pt", ROOT / "models" / "xception_ft.pt")
@@ -241,7 +304,6 @@ def main():
     cal.source, cal.checkpoints = source, checkpoints
     val = [r for r in scored if r["split"] == "val"]
     test = [r for r in scored if r["split"] == "test"]
-    base = pipeline.fusion_cfg.decision
     variants = {}
     for name, mods in ex.VARIANTS.items():
         c = ex.fit_calibration(val, mods, source)               # budget depends on how many modalities may vote
@@ -273,4 +335,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:2] == ["--worker"]:
+        worker(sys.argv[2], sys.argv[3], bool(int(sys.argv[4])))
+    else:
+        main()
