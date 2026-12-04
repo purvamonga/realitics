@@ -138,6 +138,41 @@ first 10 seconds of each clip.
   shown as a flagged segment. It never counted toward the clip score. It is no longer flagged.
 - No manipulated footage in this style was tested, so nothing here measures how many such fakes would be caught.
 
+## Known fault: the voice analysis reacts to silence, not to synthetic speech
+
+A genuine personal recording was judged `LIKELY_FAKE`, raised by the voice analysis alone; both face analyses
+found nothing. Its audio has near-silent, noise-gated pauses. Experiments with the released voice model:
+
+| Experiment (clip score; flags from about 0.24) | Result |
+|---|---|
+| Genuine clip with its quietest 15% set to exact silence | 0.004 to 0.999 |
+| Pure digital silence | 1.0 |
+| Synthetic-voice demo with faint hiss added (signal-to-noise 30 dB) | 1.000 to 0.094 |
+| 11 genuine clips as recorded | 0 flagged |
+| the same, noise-gated | 4 flagged |
+| the same, denoised | 5 flagged |
+| the same, low-passed at 4 kHz | 10 flagged |
+| the same, quietest 15% silenced | 11 flagged |
+
+The model learned that FakeAVCeleb's synthetic voices have digitally silent gaps and its genuine ones have
+background noise. **The voice test AUC of 0.998, and the gain from adding voice in the table above, are
+inflated by this shortcut by an unknown amount.** Recordings that used noise suppression or editing are at risk
+of a false `LIKELY_FAKE`.
+
+The speakers of the four demo clips used in earlier local checks are in the training split, so those checks are
+weaker evidence than a held-out test.
+
+### Fix in progress (branch `fix-voice-shortcut`, not released)
+
+An advisor review and a three-member model council fixed the acceptance checks in advance: the private recording
+must not be flagged; genuine clips must survive the processing above; synthetic voices must stay flagged;
+validation AUC at least 0.75; test scored once.
+
+| Candidate | Outcome |
+|---|---|
+| A. Add a faint noise floor, keep the model | Rejected: at no level could any threshold separate genuine from synthetic |
+| D. Retrain with the same augmentation on genuine and synthetic speech | Written and tested on a few clips; not trained yet. Five Kaggle attempts were cancelled (exit 137) after 2 to 4 minutes with about 31 GB free |
+
 ## Run history
 
 | Notebook version | Outcome |

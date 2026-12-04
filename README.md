@@ -110,6 +110,10 @@ to the log in stages, which survives a cancelled session.
 
 ## Limitations
 
+- **The voice analysis false-alarms on recordings with near-silent gaps** (noise suppression, noise gates, edits)
+  and on band-limited audio. See [docs/results.md](docs/results.md). Do not rely on a verdict raised by voice
+  alone.
+
 - Scores are model outputs. They are not proof, and not the probability that a video was manipulated.
 - Evaluation uses FakeAVCeleb clips, which are pre-cropped talking faces. Performance on full-frame, heavily
   compressed or unseen manipulation methods is not established.
