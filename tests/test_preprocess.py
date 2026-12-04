@@ -196,3 +196,17 @@ def test_ffmpeg_command_is_list_local_only(tmp_path):
     prepare(IngestResult(ok=True, media=media(tmp_path)), str(tmp_path / "w"), CFG, spy)
     c = seen["cmd"]
     assert isinstance(c, list) and c[c.index("-protocol_whitelist") + 1] == "file" and c[c.index("-ar") + 1] == "16000"
+
+
+def test_reads_extensible_float_wav_as_written_by_older_ffmpeg(tmp_path):
+    import struct
+
+    from realitics.preprocess.audio import read_wav_f32, wav_info
+    data = struct.pack("<3f", 0.25, -0.5, 1.0)
+    guid = struct.pack("<H", 3) + bytes.fromhex("000000001000800000aa00389b71")
+    fmt = struct.pack("<HHIIHHHHI", 0xFFFE, 1, 16000, 64000, 4, 32, 22, 32, 4) + guid
+    body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", len(data)) + data
+    p = tmp_path / "x.wav"
+    p.write_bytes(b"RIFF" + struct.pack("<I", len(body)) + body)
+    assert wav_info(str(p))["format_tag"] == 3
+    assert read_wav_f32(str(p)).tolist() == [0.25, -0.5, 1.0]

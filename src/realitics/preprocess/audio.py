@@ -39,8 +39,10 @@ def wav_info(path: str) -> dict:
             cid, size = h[:4], struct.unpack("<I", h[4:])[0]
             if cid == b"fmt ":
                 tag, ch, sr, _, _, bits = struct.unpack("<HHIIHH", f.read(16))
+                extra = f.read(size - 16)
+                if tag == 0xFFFE and len(extra) >= 10:       # WAVE_FORMAT_EXTENSIBLE (ffmpeg 4/6 for float32):
+                    tag = struct.unpack("<H", extra[8:10])[0]   # the real format leads the SubFormat GUID
                 fmt = (tag, ch, sr, bits)
-                f.seek(size - 16, 1)
             elif cid == b"data":
                 remaining = os.path.getsize(path) - f.tell()
                 data_bytes = min(size, remaining)            # tolerate streaming headers
