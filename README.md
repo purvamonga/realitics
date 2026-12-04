@@ -7,6 +7,20 @@ sentence of the explanation traces to a recorded measurement.
 Project goals and design: [docs/README.md](docs/README.md). Decisions behind the current build:
 [docs/final-plan.md](docs/final-plan.md). Measured performance: [docs/results.md](docs/results.md).
 
+## Results in one table
+
+Test split of FakeAVCeleb, identity-disjoint. Details and caveats: [docs/results.md](docs/results.md).
+
+| Analyses used | AUC | fakes flagged | genuine clips wrongly flagged |
+|---|---|---|---|
+| Face only | 0.809 | 66.5% | 4.1% |
+| Face + face over time | 0.809 | 67.0% | 4.1% |
+| Face + face over time + voice | 0.999 | 99.6% | 8.1% |
+
+**Scope:** these numbers, and the shipped calibration, apply to FakeAVCeleb-style talking-face clips. The face
+model was retrained on that dataset; the earlier FaceForensics++-style model scores only 0.56 AUC on it. On
+other footage expect false alarms.
+
 ## Setup
 
 Needs Python 3.10 to 3.12 and ffmpeg on the PATH.
@@ -39,6 +53,10 @@ Optional lip-sync model (pretrained Wav2Lip SyncNet, research and non-commercial
 ```
 
 A model that is missing is simply not run, and the report says so.
+
+`configs/calibration.yaml` was fitted for the retrained face models (`xception_favc.pt` and `bilstm_favc.pt`,
+produced by the Kaggle evaluation). Save them as `models/xception_ft.pt` and `models/bilstm.pt`. With any other
+face weights the face calibration is ignored, the report says so, and no video can be called `LIKELY_REAL`.
 
 ## Run
 
@@ -82,6 +100,9 @@ checkpoints (each may be split into `*.partNN`), enable GPU and internet, and ru
 
 It checks that the splits are identity-disjoint, scores validation and test clips through the same code the
 dashboard uses, fits calibration on validation, and writes `calibration.yaml` and `results.md`.
+
+`kaggle/finish.py` continues from an earlier run's output (scores and retrained weights) and prints its results
+to the log in stages, which survives a cancelled session.
 
 ## Limitations
 
