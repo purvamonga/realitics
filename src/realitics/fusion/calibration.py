@@ -41,6 +41,7 @@ class ModalityCalibration(BaseModel):
 class Calibration(BaseModel):
     frozen: bool = False
     source: str = ""              # dataset, split and checkpoint hashes the numbers came from
+    caveat: str = ""              # where the numbers stop being valid; shown on every report
     checkpoints: dict[str, str] = Field(default_factory=dict)   # file in models/ -> first 16 hex of its sha256
     modalities: dict[Modality, ModalityCalibration] = Field(default_factory=dict)
 

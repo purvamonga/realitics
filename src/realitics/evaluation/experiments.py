@@ -181,12 +181,12 @@ def report_markdown(per_mod: dict, variants: dict, counts: dict, source: str) ->
                      f"{f(r['recall_at_threshold'])} | {f(r['fpr_at_threshold_own_label'])} | {f(r['ece'])} | {f(r['brier'])} |")
     lines += ["", "## Ablation: any manipulation versus genuine (test)", "",
               "UNCERTAIN counts as not flagged. FPR = genuine clips called LIKELY_FAKE.", "",
-              "| Variant | AUC | precision | recall (95% CI) | F1 | FPR (95% CI) | fakes called real | UNCERTAIN | accuracy when decided |",
-              "|---|---|---|---|---|---|---|---|---|"]
+              "| Variant | AUC | precision | recall (95% CI) | F1 | FPR (95% CI) | fakes called real | UNCERTAIN | accuracy when decided | validation FPR |",
+              "|---|---|---|---|---|---|---|---|---|---|"]
     for name, r in variants.items():
         lines.append(f"| {name} | {f(r['auc'])} | {f(r['precision'])} | {f(r['recall'])} ({f(r['recall_ci'][0])}-{f(r['recall_ci'][1])}) | "
                      f"{f(r['f1'])} | {f(r['fpr'])} ({f(r['fpr_ci'][0])}-{f(r['fpr_ci'][1])}) | {f(r['missed_as_real'])} | "
-                     f"{f(r['uncertain_rate'])} | {f(r['accuracy_decided'])} |")
+                     f"{f(r['uncertain_rate'])} | {f(r['accuracy_decided'])} | {f(r.get('val_fpr', float('nan')))} |")
     lines += ["", "E5 (adding the cross-modal comparison) is numerically identical to E4: it explains disagreement and never votes.",
               "", "## Share of test clips flagged LIKELY_FAKE, by category", "", "| Variant | " +
               " | ".join(next(iter(variants.values()))["flagged_by_category"]) + " |",

@@ -15,7 +15,7 @@ max_windows: 120
 windows_per_batch: 8
 segment_s: 2.0
 min_windows_per_segment: 3
-full_reliability_windows: 40
+full_reliability_windows: 10      # about 5 s of scanned speech; 40 would stop every short clip from voting
 speech_rms_threshold: 0.01          # UNCALIBRATED: windows quieter than this are skipped (silence is not a mismatch)
 # A segment is reported as a mismatch when its sync confidence is below this value.
 # null = not set: scores are still produced, but no mismatch evidence is emitted and the status is DEGRADED.

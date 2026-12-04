@@ -2,7 +2,7 @@
 
 Needs the datasets used by evaluate.py plus the earlier run's output (scores.csv, xception_favc.pt,
 bilstm_favc.pt). Stage 1 scores the voice model (a few minutes) and prints calibration and the E1-E3
-results. Stage 2 scores lip-sync and prints results for the clips done so far every 100 clips. Clips are
+results. Stage 2 scores lip-sync and prints results for the clips done so far every 50 clips. Clips are
 visited in a fixed random order, so any prefix is an unbiased sample. Everything is printed to the log,
 because a cancelled Kaggle run keeps its log but not its output files.
 
@@ -21,6 +21,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import evaluate as E  # noqa: E402  (sets up paths and shared helpers)
+
+
+CAVEAT = ("Calibrated on FakeAVCeleb talking-face clips only. Behaviour on other kinds of video is untested, "
+          "and false alarms are likely.")
 
 
 def find(name):
@@ -49,7 +53,9 @@ def report(rows, mods, counts, label, lipsync):
             continue
         c = ex.fit_calibration(val, wanted, source)
         c.checkpoints = checkpoints
+        c.caveat = CAVEAT
         variants[name], cal = ex.evaluate_variant(test, wanted, c, base), c
+        variants[name]["val_fpr"] = ex.evaluate_variant(val, wanted, c, base)["fpr"]     # budget check, val only
     text = ("# Written by kaggle/finish.py from the VALIDATION split. Do not edit by hand.\n"
             + yaml.safe_dump(cal.model_dump(mode="json"), sort_keys=False, width=1000))
     md = ex.report_markdown(ex.per_modality(test, cal), variants, counts, f"{source}; checkpoints {checkpoints}")
@@ -58,6 +64,11 @@ def report(rows, mods, counts, label, lipsync):
     E.write_csv(E.OUT / "scores.csv", rows)
     print(f"##### BEGIN {label} calibration.yaml\n{text}##### END calibration")
     print(f"##### BEGIN {label} results.md\n{md}##### END results", flush=True)
+
+
+def ex_min():
+    from realitics.evaluation.experiments import MIN_RELIABILITY
+    return MIN_RELIABILITY
 
 
 def put(rec, result, factor=1.0):
@@ -139,8 +150,10 @@ def main():
             put(rec, result)
             print(f"LS {n} {rec['id']} {result.status.value} {rec['lipsync_rel']} {rec['lipsync_raw']}", flush=True)
         shutil.rmtree(E.WORK / "media", ignore_errors=True)
-        if n % 100 == 0 or n == len(held):
+        if n % 50 == 0 or n == len(held):
             part = scored[:n]
+            voting = sum(float(x.get("lipsync_rel") or 0) >= ex_min() for x in part)
+            print(f"lip-sync: {voting} of {n} clips pass the input-quality gate", flush=True)
             report(part, visual + [Modality.AUDIO, Modality.LIPSYNC],
                    Counter(f"{x['split']}/{x['category']}" for x in part), f"AFTER-{n}", lipsync=True)
 

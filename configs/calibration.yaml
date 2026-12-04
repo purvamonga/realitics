@@ -1,0 +1,35 @@
+# Fitted on the VALIDATION split by kaggle/finish.py (Kaggle notebook realitics-evaluate, version 9).
+# Copied from that run's log. Do not edit the numbers by hand.
+# An entry applies only if the files in models/ match the hashes below; otherwise it is dropped.
+frozen: true
+caveat: 'Calibrated on FakeAVCeleb talking-face clips only. Behaviour on other kinds of video is untested, and false alarms are likely.'
+source: 'rashikasehgal/realitics-fakeavceleb-2000 validation split; visual model: retrained on the FakeAVCeleb train split (in-domain)'
+checkpoints:
+  xception_ft.pt: 90192ad01c151746
+  bilstm.pt: 25c02b4be2eda5cc
+  audio_cnn.pt: 0117e170059f6e13
+modalities:
+  visual:
+    a: 13.6898023399161
+    b: -7.494516385844113
+    fake_threshold: 0.0017718840807570454
+    real_threshold: 0.0017718840807570454
+    gate: true
+    val_auc: 0.9999
+    n_val: 300
+  visual_temporal:
+    a: 14.09953878059238
+    b: -9.060082211243637
+    fake_threshold: 0.00011945717871704708
+    real_threshold: 0.00011945717871704708
+    gate: true
+    val_auc: 0.9997
+    n_val: 300
+  audio:
+    a: 13.690277806189172
+    b: -6.468411167641731
+    fake_threshold: 0.038944412784137926
+    real_threshold: 0.038944412784137926
+    gate: true
+    val_auc: 0.9992
+    n_val: 300

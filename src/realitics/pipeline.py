@@ -128,6 +128,8 @@ def build_default_pipeline(root: str = ".", lipsync: Optional[bool] = None, mode
         paths.append(str(cal_path))
     calibration, stale = matching_weights(load_calibration(cal_path), r / "models")
     notices = [f"calibration was fitted on different model files, so these cannot vote: {', '.join(stale)}"] if stale else []
+    if calibration is not None and calibration.caveat:
+        notices.append(calibration.caveat)
     return Pipeline(load_ingest(r / "configs/ingest.yaml"), load_pre(r / "configs/preprocess.yaml"), faces_cfg,
                     load_fusion(r / "configs/fusion.yaml"), build_detector(faces_cfg.detector), OpenCVFrameSource,
                     build_engine(root=str(r)), analyzers, paths, calibration=calibration, notices=notices)
