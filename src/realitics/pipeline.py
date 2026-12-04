@@ -12,7 +12,8 @@ from .explain import ExplanationEngine
 from .faces import analyze_faces
 from .faces.types import FacesConfig
 from .fusion import aggregate, decide
-from .fusion.calibration import Calibration, calibrate, cross_modal, decision_config, load_calibration
+from .fusion.calibration import (Calibration, calibrate, cross_modal, decision_config, load_calibration,
+                                 matching_weights)
 from .fusion.types import FusionConfig
 from .ingest import ingest
 from .ingest.types import IngestConfig
@@ -38,6 +39,7 @@ class Pipeline:
     preprocess_runner: Any = None
     resizer: Any = None
     calibration: Optional[Calibration] = None
+    notices: list[str] = field(default_factory=list)      # set at build time, shown on every report
 
     def run(self, video_path: str, work_dir: str) -> ForensicReport:
         t, timings = time.perf_counter(), {}
@@ -55,7 +57,7 @@ class Pipeline:
         pre = prepare(ing, work_dir, self.pre_cfg, **kw); lap("preprocess")
         if not pre.ok:
             return build_error_report(pre.error_code, pre.error_message, pre.warnings, ing.media, chash, timings)
-        warnings = list(pre.warnings)
+        warnings = self.notices + list(pre.warnings)
 
         source = self.frame_source_factory(video_path)
         fkw = {"resizer": self.resizer} if self.resizer else {}
@@ -124,6 +126,8 @@ def build_default_pipeline(root: str = ".", lipsync: Optional[bool] = None, mode
     cal_path = r / "configs/calibration.yaml"
     if cal_path.is_file():
         paths.append(str(cal_path))
+    calibration, stale = matching_weights(load_calibration(cal_path), r / "models")
+    notices = [f"calibration was fitted on different model files, so these cannot vote: {', '.join(stale)}"] if stale else []
     return Pipeline(load_ingest(r / "configs/ingest.yaml"), load_pre(r / "configs/preprocess.yaml"), faces_cfg,
                     load_fusion(r / "configs/fusion.yaml"), build_detector(faces_cfg.detector), OpenCVFrameSource,
-                    build_engine(root=str(r)), analyzers, paths, calibration=load_calibration(cal_path))
+                    build_engine(root=str(r)), analyzers, paths, calibration=calibration, notices=notices)

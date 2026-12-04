@@ -1,4 +1,5 @@
 """Model analyzers (with fake scorers), calibration, cross-modal comparison and the fusion policy."""
+import hashlib
 import struct
 from pathlib import Path
 
@@ -9,7 +10,8 @@ from realitics.analyzers.context import AnalysisContext
 from realitics.analyzers.visual import TemporalAnalyzer, VisualAnalyzer, VisualBackend
 from realitics.explain import build_engine
 from realitics.fusion import decide, load_config
-from realitics.fusion.calibration import Calibration, ModalityCalibration, calibrate, cross_modal, decision_config
+from realitics.fusion.calibration import (Calibration, ModalityCalibration, calibrate, cross_modal, decision_config,
+                                         matching_weights)
 from realitics.preprocess.types import PreparedMedia
 from realitics.schemas import Label, MediaInfo, Modality, ModalityResult, Status
 
@@ -103,3 +105,11 @@ def test_every_new_evidence_type_has_a_verified_explanation(tmp_path):
     assert not ex.verification_issues, ex.verification_issues
     assert len(ex.findings) == len(evidence)
     assert not [f.text for f in ex.findings if "{" in f.text or "analysis (" in f.text]   # no default fallback
+
+
+def test_calibration_is_dropped_for_weights_it_was_not_fitted_on(tmp_path):
+    (tmp_path / "audio_cnn.pt").write_bytes(b"weights")
+    good = hashlib.sha256(b"weights").hexdigest()[:16]
+    cal = CAL.model_copy(update={"checkpoints": {"audio_cnn.pt": good, "xception_ft.pt": "0" * 16, "bilstm.pt": "0" * 16}})
+    kept, stale = matching_weights(cal, tmp_path)
+    assert list(kept.modalities) == [Modality.AUDIO] and sorted(stale) == ["visual", "visual_temporal"]

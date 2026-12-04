@@ -9,6 +9,7 @@ comparison, so an analyzer never needs a threshold.
 """
 from __future__ import annotations
 
+import hashlib
 import math
 from pathlib import Path
 from typing import Optional
@@ -40,12 +41,31 @@ class ModalityCalibration(BaseModel):
 class Calibration(BaseModel):
     frozen: bool = False
     source: str = ""              # dataset, split and checkpoint hashes the numbers came from
+    checkpoints: dict[str, str] = Field(default_factory=dict)   # file in models/ -> first 16 hex of its sha256
     modalities: dict[Modality, ModalityCalibration] = Field(default_factory=dict)
 
 
 def load_calibration(path: str | Path) -> Optional[Calibration]:
     p = Path(path)
     return Calibration(**yaml.safe_load(p.read_text(encoding="utf-8"))) if p.is_file() else None
+
+
+NEEDS = {Modality.VISUAL: ("xception_ft.pt",), Modality.VISUAL_TEMPORAL: ("xception_ft.pt", "bilstm.pt"),
+         Modality.AUDIO: ("audio_cnn.pt",), Modality.LIPSYNC: ("lipsync_expert.pth",)}
+
+
+def matching_weights(cal: Optional[Calibration], models_dir: str | Path) -> tuple[Optional[Calibration], list[str]]:
+    """Calibration is only valid for the exact weights it was fitted on. Drop every modality whose
+    checkpoint on disk differs; return the reduced calibration and the names dropped."""
+    if cal is None or not cal.checkpoints:
+        return cal, []
+    have = {}
+    for name in cal.checkpoints:
+        p = Path(models_dir) / name
+        have[name] = hashlib.sha256(p.read_bytes()).hexdigest()[:16] if p.is_file() else None
+    stale = [m for m in cal.modalities if any(have.get(n) != cal.checkpoints.get(n) for n in NEEDS.get(m, ()))]
+    keep = {m: c for m, c in cal.modalities.items() if m not in stale}
+    return cal.model_copy(update={"modalities": keep}), [m.value for m in stale]
 
 
 def decision_config(base: DecisionConfig, cal: Optional[Calibration]) -> DecisionConfig:

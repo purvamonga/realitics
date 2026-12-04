@@ -10,6 +10,7 @@ Outputs in /kaggle/working: scores.csv, calibration.yaml, results.md, results.js
 model had to be retrained, xception_favc.pt and bilstm_favc.pt.
 """
 import csv
+import gc
 import glob
 import hashlib
 import json
@@ -123,6 +124,47 @@ def write_csv(path, rows):
         w.writerows(rows)
 
 
+def memory(label):
+    try:
+        info = dict(line.split(":", 1) for line in open("/proc/meminfo"))
+        print(f"memory at {label}: {int(info['MemAvailable'].split()[0]) / 1e6:.1f} GB free", flush=True)
+    except OSError:
+        pass
+
+
+def rescore_visual(scored, rows, ingest_cfg):
+    """Re-run only the two visual analyzers (same code as deployment) with the weights now in models/."""
+    from realitics.analyzers.context import AnalysisContext
+    from realitics.analyzers.visual import build_visual_analyzers
+    from realitics.ingest import ingest
+    from realitics.preprocess import OpenCVFrameSource
+    from realitics.preprocess.types import PreparedMedia
+
+    analyzers = build_visual_analyzers(str(ROOT / "models" / "xception_ft.pt"), str(ROOT / "models" / "bilstm.pt"))
+    paths = {r["path"].split("development_2000/")[-1]: r["path"] for r in rows}
+    out, t0 = [], time.time()
+    for n, old in enumerate(scored, 1):
+        rec = dict(old)
+        media = ingest(paths[old["id"]], ingest_cfg).media
+        if media is not None:
+            ctx = AnalysisContext(PreparedMedia(media=media, work_dir=old["id"]), OpenCVFrameSource(media.path))
+            for a in analyzers:
+                m = a.analyze(ctx)
+                k = m.modality.value
+                several = str(old.get("multiple_faces")) == "True"
+                rec[f"{k}_status"] = m.status.value
+                rec[f"{k}_rel"] = round(m.reliability * (0.5 if several else 1.0), 4)
+                rec[f"{k}_raw"] = "" if m.raw_score is None else m.raw_score
+        out.append(rec)
+        if n % 50 == 0 or n == len(scored):
+            print(f"rescoring visual: {n}/{len(scored)} clips, {time.time() - t0:.0f} s", flush=True)
+    return out
+
+
+def sha(name):
+    return hashlib.sha256((ROOT / "models" / name).read_bytes()).hexdigest()[:16]
+
+
 def main():
     ensure_deps()
     OUT.mkdir(parents=True, exist_ok=True)
@@ -160,29 +202,40 @@ def main():
     best_visual = max(aucs.get("visual", 0), aucs.get("visual_temporal", 0))
     if best_visual < RETRAIN_BELOW and not limit:
         print(f"both visual AUCs below {RETRAIN_BELOW}: retraining on the FakeAVCeleb train split", flush=True)
+        print("FaceForensics++-trained model on the FakeAVCeleb test split:",
+              json.dumps(ex.per_modality([r for r in scored if r["split"] == "test"], cal)), flush=True)
         import train_visual
+
+        ingest_cfg = pipeline.ingest_cfg
+        extra["FaceForensics++ visual model, test"] = ex.per_modality([r for r in scored if r["split"] == "test"], cal)
+        gc.collect()
+        memory("before training")
         train_visual.train(rows, ROOT / "models", OUT)
         for name in ("xception_ft.pt", "bilstm.pt"):
             shutil.copy(ROOT / "models" / name, ROOT / "models" / f"ffpp_{name}")
         shutil.copy(OUT / "xception_favc.pt", ROOT / "models" / "xception_ft.pt")
         shutil.copy(OUT / "bilstm_favc.pt", ROOT / "models" / "bilstm.pt")
-        retrained = score(held, build_default_pipeline(root=str(ROOT), lipsync=False), "rescoring (retrained visual)")
-        new = {r["id"]: r for r in retrained}
-        merged = [{**r, **{k: v for k, v in new[r["id"]].items() if k.startswith("visual")}} for r in scored]
+        gc.collect()
+        import torch
+        torch.cuda.empty_cache()
+        memory("before rescoring")
+        merged = rescore_visual(scored, rows, ingest_cfg)
+        memory("after rescoring")
         cal_new = ex.fit_calibration([r for r in merged if r["split"] == "val"], all_mods, "")
         new_aucs = {m.value: c.val_auc for m, c in cal_new.modalities.items()}
         print("validation AUC with the retrained visual model:", new_aucs)
-        extra["FaceForensics++ visual model, test"] = ex.per_modality([r for r in scored if r["split"] == "test"], cal)
         if new_aucs.get("visual", 0) + new_aucs.get("visual_temporal", 0) > aucs.get("visual", 0) + aucs.get("visual_temporal", 0):
             scored, cal = merged, cal_new                      # selected on validation, before test is read
             visual_source = "retrained on the FakeAVCeleb train split (in-domain)"
             write_csv(OUT / "scores.csv", scored)
 
-    shas = {n: hashlib.sha256((ROOT / "models" / ("bilstm.pt" if n == "bilstm" else n)).read_bytes()).hexdigest()[:16]
-            for n in ("xception_ft.pt", "bilstm", "audio_cnn.pt")}
-    source = (f"rashikasehgal/realitics-fakeavceleb-2000 validation split; visual model: {visual_source}; "
-              f"checkpoints {shas}")
-    cal.source = source
+    if visual_source.startswith("FaceForensics") and (ROOT / "models" / "ffpp_xception_ft.pt").is_file():
+        for name in ("xception_ft.pt", "bilstm.pt"):           # retrained model lost on validation: restore
+            shutil.copy(ROOT / "models" / f"ffpp_{name}", ROOT / "models" / name)
+    names = ["xception_ft.pt", "bilstm.pt", "audio_cnn.pt"] + (["lipsync_expert.pth"] if lipsync else [])
+    checkpoints = {n: sha(n) for n in names}
+    source = f"rashikasehgal/realitics-fakeavceleb-2000 validation split; visual model: {visual_source}"
+    cal.source, cal.checkpoints = source, checkpoints
     val = [r for r in scored if r["split"] == "val"]
     test = [r for r in scored if r["split"] == "test"]
     base = pipeline.fusion_cfg.decision
@@ -191,13 +244,14 @@ def main():
         c = ex.fit_calibration(val, mods, source)               # budget depends on how many modalities may vote
         variants[name] = ex.evaluate_variant(test, mods, c, base)
         if name.startswith("E4"):
+            c.checkpoints = checkpoints
             cal = c
 
     yaml_text = ("# Written by kaggle/evaluate.py from the VALIDATION split. Do not edit by hand.\n"
                  + yaml.safe_dump(cal.model_dump(mode="json"), sort_keys=False, width=1000))
     (OUT / "calibration.yaml").write_text(yaml_text, encoding="utf-8")
     per_mod = ex.per_modality(test, cal)
-    md = ex.report_markdown(per_mod, variants, counts, source)
+    md = ex.report_markdown(per_mod, variants, counts, f"{source}; checkpoints {checkpoints}")
     for title, table in extra.items():
         md += f"\n## {title}\n\n```json\n{json.dumps(table, indent=1)}\n```\n"
     (OUT / "results.md").write_text(md, encoding="utf-8")
