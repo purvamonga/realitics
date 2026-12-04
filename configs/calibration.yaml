@@ -2,7 +2,7 @@
 # Copied from that run's log. Do not edit the numbers by hand.
 # An entry applies only if the files in models/ match the hashes below; otherwise it is dropped.
 frozen: true
-caveat: 'Calibrated on FakeAVCeleb talking-face clips only. Behaviour on other kinds of video is untested, and false alarms are likely.'
+caveat: 'Calibrated on FakeAVCeleb talking-face clips only. Behaviour on other kinds of video is barely tested, and false alarms are possible.'
 source: 'rashikasehgal/realitics-fakeavceleb-2000 validation split; visual model: retrained on the FakeAVCeleb train split (in-domain)'
 checkpoints:
   xception_ft.pt: 90192ad01c151746

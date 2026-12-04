@@ -113,3 +113,9 @@ def test_calibration_is_dropped_for_weights_it_was_not_fitted_on(tmp_path):
     cal = CAL.model_copy(update={"checkpoints": {"audio_cnn.pt": good, "xception_ft.pt": "0" * 16, "bilstm.pt": "0" * 16}})
     kept, stale = matching_weights(cal, tmp_path)
     assert list(kept.modalities) == [Modality.AUDIO] and sorted(stale) == ["visual", "visual_temporal"]
+
+
+def test_padded_tail_chunk_is_never_flagged(tmp_path):
+    audio = AudioAnalyzer(lambda w: ([(0.0, 3.0, False, 0.01), (3.0, 4.0, True, 0.99)], 0.01))
+    r = calibrate([audio.analyze(context(tmp_path, np.full(64000, 0.1)))], CAL)[0]
+    assert [e.type for e in r.evidence] == ["clip_score"]

@@ -118,8 +118,10 @@ function timeline(report) {
     const series = (r.details && (r.details.series?.length ? r.details.series : r.details.segments)) || [];
     for (const s of series) {
       // lip-sync: a LOWER confidence is the notable direction, so no height encoding there
-      marks.push({ a: s.t_start, b: s.t_end, h: s.score ?? 0.4, flag: false,
-        text: s.score !== undefined ? `score ${num(s.score, 3)}` : `sync confidence ${num(s.confidence, 3)}` });
+      // a zero-padded tail chunk is not part of the clip score, so it gets no height
+      marks.push({ a: s.t_start, b: s.t_end, h: s.padded ? 0 : s.score ?? 0.4, flag: false,
+        text: s.score === undefined ? `sync confidence ${num(s.confidence, 3)}`
+          : `score ${num(s.score, 3)}${s.padded ? ", short final chunk, not counted" : ""}` });
     }
     for (const e of r.evidence) {
       const flag = e.type.startsWith("high_") || e.type === "sync_confidence_low" || e.type === "face_voice_disagreement";

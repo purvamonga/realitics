@@ -62,8 +62,8 @@ Confusion counts:
 - **Thresholds are very aggressive**, because validation separation is nearly perfect. In raw model scores a
   clip is flagged from about 0.085 (face frames), 0.002 (face over time) and 0.24 (voice). The "clear" and
   "flag" thresholds coincide, so no single analysis can come out inconclusive. One analysis is enough for
-  `LIKELY_FAKE`. **This calibration is valid for FakeAVCeleb-style clips only.** It has not been tested on other
-  genuine footage, and false alarms there are likely.
+  `LIKELY_FAKE`. **This calibration was validated on FakeAVCeleb-style clips only.** Outside them only the small
+  check below has been run.
 - The voice model was early-stopped on this validation split, so its calibration is slightly optimistic. Its
   test split was not used in training.
 - Fake clips may borrow a donor identity from another split; splits are disjoint by target identity only.
@@ -110,8 +110,33 @@ an accuracy measurement: the sample is tiny, and the FakeAVCeleb-style clips may
 | `id06807_..._wavtolip` | lip-synced fake | `LIKELY_FAKE` (face and voice) |
 | `585_599` | FaceForensics++-style face swap, 1280x720, no audio | `LIKELY_FAKE` (face) |
 
-The last clip is the only one from outside FakeAVCeleb, and it is manipulated. Genuine footage from outside
-FakeAVCeleb is still untested.
+The last clip is the only one of these five from outside FakeAVCeleb, and it is manipulated.
+
+## False-alarm check on outside footage
+
+Nine 20-second clips cut from three public talking-to-camera videos by a single creator (1280x720, about 60 fps,
+edited vlogs). They are taken to be genuine; this was not independently verified. The face analyses read the
+first 10 seconds of each clip.
+
+| Verdict | Clips |
+|---|---|
+| `LIKELY_REAL` | 8 |
+| `UNCERTAIN` (a second face was prominent, so the video cannot be called real) | 1 |
+| `LIKELY_FAKE` | 0 |
+
+| Clip score (raw) | Range over the nine clips | Flags from about |
+|---|---|---|
+| Face frames, mean | 0.0002 to 0.037 | 0.085 |
+| Face over time | 0.0005 to 0.0006 | 0.002 |
+| Voice | 0.003 to 0.079 | 0.24 |
+
+- No false alarm in nine clips is encouraging, not a rate. Even nine independent clips would leave a 95% upper
+  bound near 30%, and these share one creator and recording style.
+- Single frames or audio segments did cross the clip-level thresholds in some genuine clips (for example one
+  frame scored 0.89). The report now says that a single flag does not decide the assessment.
+- This check found a fault: the zero-padded final audio chunk scored 0.71 to 0.99 on all nine clips and could be
+  shown as a flagged segment. It never counted toward the clip score. It is no longer flagged.
+- No manipulated footage in this style was tested, so nothing here measures how many such fakes would be caught.
 
 ## Run history
 
