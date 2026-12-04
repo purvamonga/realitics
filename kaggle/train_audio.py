@@ -1,0 +1,214 @@
+"""Retrain the AudioCNN so that digital silence, noise floor, level and bandwidth carry no label information.
+
+The earlier voice model had learned "near-silent gaps mean synthetic": silencing the quietest parts of a
+genuine clip moved its score from 0.00 to 1.00. Here every augmentation is applied to genuine and synthetic
+speech alike, and nets.condition_chunk fixes the level and noise floor in training and inference.
+Recipe, epochs and parameters were fixed before training; the last epoch is kept (no early stopping).
+
+Needs the FakeAVCeleb dataset and the output of the visual evaluation (scores.csv with the face columns):
+
+    !python /kaggle/temp/realitics/kaggle/train_audio.py
+
+Writes audio_cnn_v4.pt, calibration.yaml (validation-fitted), scores.csv and results.md (test split). Only
+validation numbers are printed: the test table is read after the acceptance checks have passed.
+"""
+import copy
+import csv
+import glob
+import os
+import random
+import subprocess
+import sys
+import time
+from collections import Counter
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import evaluate as E  # noqa: E402  (sets up paths and shared helpers)
+
+SEED, EPOCHS, BATCH, LR = 0, int(os.environ.get("REALITICS_AUDIO_EPOCHS", "30")), 64, 1e-3
+N = 48000
+DEMO_IDS = ("id01051", "id01210", "id00842", "id06807")
+
+
+def load_wave(path):
+    cmd = ["ffmpeg", "-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"]
+    return np.frombuffer(subprocess.run(cmd, capture_output=True, check=True).stdout, np.float32).copy()
+
+
+def augment(x, rng):
+    """One 3 s chunk, both classes alike. x: float32 (48000,)."""
+    from scipy import signal
+    x = x.astype(np.float64)
+    rms = np.sqrt(np.mean(x ** 2))
+    if rms > 1e-6:
+        x *= 10 ** (rng.uniform(-35, -15) / 20) / rms
+    if rng.random() < 0.8:                                           # noise floor, white or pink
+        noise = rng.standard_normal(len(x))
+        if rng.random() < 0.5:
+            spec = np.fft.rfft(noise)
+            spec /= np.sqrt(np.maximum(np.arange(len(spec)), 1.0))
+            noise = np.fft.irfft(spec, len(x))
+        level = np.sqrt(np.mean(x ** 2)) / 10 ** (rng.uniform(30, 70) / 20)
+        x += noise * level / (np.std(noise) + 1e-12)
+    if rng.random() < 0.3:                                           # silence the quietest 25 ms frames
+        fr = x.reshape(-1, 400)
+        e = (fr ** 2).mean(1)
+        fr[e <= np.quantile(e, rng.uniform(0.05, 0.30))] = 0.0
+    if rng.random() < 0.3:                                           # noise gate on 10 ms frames
+        fr = x.reshape(-1, 160)
+        below = 10 * np.log10((fr ** 2).mean(1) + 1e-20) < rng.uniform(-50, -40)
+        fr[below] *= 10 ** (-rng.uniform(20, 60) / 20)
+    if rng.random() < 0.2:                                           # spectral subtraction (denoiser)
+        _, _, z = signal.stft(x, nperseg=512, noverlap=384)
+        mag = np.abs(z)
+        floor = np.percentile(mag, 10, axis=1, keepdims=True)
+        gain = np.maximum(mag - rng.uniform(1, 3) * floor, 0.02 * mag) / (mag + 1e-12)
+        x = signal.istft(z * gain, nperseg=512, noverlap=384)[1][:N]
+        x = np.pad(x, (0, N - len(x)))
+    if rng.random() < 0.3:
+        x = signal.sosfilt(signal.butter(8, rng.uniform(3500, 7000), "low", fs=16000, output="sos"), x)
+    if rng.random() < 0.15:
+        x = signal.sosfilt(signal.butter(4, rng.uniform(100, 300), "high", fs=16000, output="sos"), x)
+    return x.astype(np.float32)
+
+
+class Chunks:
+    """Augmented, conditioned full chunks. `epoch` changes the augmentation."""
+
+    def __init__(self, waves, labels):
+        self.waves, self.labels, self.epoch = waves, labels, 0
+
+    def __len__(self):
+        return len(self.waves)
+
+    def __getitem__(self, i):
+        from realitics import nets
+        rng = np.random.default_rng([SEED, self.epoch, i])
+        return nets.condition_chunk(augment(self.waves[i], rng), N), self.labels[i]
+
+
+def label_of(row):
+    return int(row["category"].endswith("FakeAudio"))
+
+
+def main():
+    E.ensure_deps()
+    E.OUT.mkdir(parents=True, exist_ok=True)
+    os.chdir(E.ROOT)
+
+    import torch
+    import yaml
+    from sklearn.metrics import roc_auc_score
+    from torch.utils.data import DataLoader
+
+    from realitics import nets
+    from realitics.analyzers.audio import SILENCE_RMS
+    from realitics.evaluation import experiments as ex
+    from realitics.fusion import load_config as load_fusion
+    from realitics.fusion.calibration import load_calibration
+    from realitics.schemas import Modality
+
+    random.seed(SEED), np.random.seed(SEED), torch.manual_seed(SEED)
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+    workers = os.cpu_count() or 2
+
+    rows, _ = E.load_metadata()
+    for ident in DEMO_IDS:                        # are the demo clips' identities part of training?
+        splits = Counter(r["split"] for r in rows if r["identity"] == ident)
+        print(f"demo identity {ident}: {dict(splits) or 'not in this dataset'}")
+    t0 = time.time()
+    with Pool(workers) as pool:
+        waves = pool.map(load_wave, [r["path"] for r in rows], chunksize=8)
+    print(f"decoded {len(waves)} clips in {time.time() - t0:.0f} s", flush=True)
+
+    train, labels = [], []
+    for r, w in zip(rows, waves):
+        if r["split"] == "train":
+            for a in range(0, len(w) - N + 1, N):
+                train.append(w[a:a + N])
+                labels.append(label_of(r))
+    print(f"training chunks {len(train)} ({sum(labels)} synthetic); device {dev}", flush=True)
+
+    data = Chunks(train, labels)
+    model = nets.AudioCNN().to(dev)
+    opt = torch.optim.Adam(model.parameters(), lr=LR, weight_decay=1e-4)
+    gen = torch.Generator().manual_seed(SEED)
+    for epoch in range(EPOCHS):
+        data.epoch, t0, total, right = epoch, time.time(), 0.0, 0
+        model.train()
+        for x, y in DataLoader(data, BATCH, shuffle=True, num_workers=workers, generator=gen):
+            y = y.to(dev)
+            out = model(nets.log_mel(x).to(dev))
+            loss = torch.nn.functional.cross_entropy(out, y)
+            opt.zero_grad()
+            loss.backward()
+            opt.step()
+            total += loss.item() * len(y)
+            right += int((out.argmax(1) == y).sum())
+        print(f"audio epoch {epoch + 1}/{EPOCHS}: loss {total / len(data):.4f} accuracy {right / len(data):.3f} "
+              f"{time.time() - t0:.0f} s", flush=True)
+        torch.save(copy.deepcopy(model.state_dict()), E.OUT / "audio_cnn_v4.pt")
+    model.eval()
+
+    found = glob.glob(f"{E.INPUT}/**/scores.csv", recursive=True)
+    assert found, "attach the dataset holding the visual evaluation's scores.csv"
+    visual = {r["id"]: r for r in csv.DictReader(open(found[0], newline="", encoding="utf-8"))}
+    scored = []
+    for r, w in zip(rows, waves):
+        cid = E.clip_id(r)
+        if r["split"] == "train" or cid not in visual:
+            continue
+        rec = {"id": cid, "category": r["category"], "identity": r["identity"], "split": r["split"],
+               "multiple_faces": visual[cid].get("multiple_faces", "")}
+        rec.update({k: v for k, v in visual[cid].items() if k.startswith("visual") and not k.endswith("_why")})
+        silent = len(w) == 0 or float(np.sqrt(np.mean(np.square(w, dtype=np.float64)))) < SILENCE_RMS
+        spans, clip = ([], None) if silent else nets.audio_scores(w, model)
+        if clip is None:
+            rec.update(audio_status="UNAVAILABLE", audio_rel=0.0, audio_raw="")
+        else:
+            rec.update(audio_status="OK", audio_raw=clip, audio_rel=1.0 if any(not s[2] for s in spans) else 0.6)
+        scored.append(rec)
+
+    mods = [Modality.VISUAL, Modality.VISUAL_TEMPORAL, Modality.AUDIO]
+    val = [r for r in scored if r["split"] == "val"]
+    test = [r for r in scored if r["split"] == "test"]
+    previous = load_calibration(E.ROOT / "configs" / "calibration.yaml")
+    source = ("rashikasehgal/realitics-fakeavceleb-2000 validation split; visual model: retrained on the FakeAVCeleb "
+              "train split (in-domain); voice model: retrained with symmetric augmentation")
+    cal = ex.fit_calibration(val, mods, source)
+    cal.caveat = previous.caveat
+    cal.checkpoints = {**{k: v for k, v in previous.checkpoints.items() if k.startswith(("xception", "bilstm"))},
+                       "audio_cnn.pt": __import__("hashlib").sha256((E.OUT / "audio_cnn_v4.pt").read_bytes()).hexdigest()[:16]}
+    text = ("# Written by kaggle/train_audio.py from the VALIDATION split. Do not edit by hand.\n"
+            + yaml.safe_dump(cal.model_dump(mode="json"), sort_keys=False, width=1000))
+    (E.OUT / "calibration.yaml").write_text(text, encoding="utf-8")
+
+    base = load_fusion(E.ROOT / "configs" / "fusion.yaml").decision
+    variants = {}
+    for name, wanted in ex.VARIANTS.items():
+        if not set(wanted) <= set(mods):
+            continue
+        c = ex.fit_calibration(val, wanted, source)
+        variants[name] = ex.evaluate_variant(test, wanted, c, base)
+        variants[name]["val_fpr"] = ex.evaluate_variant(val, wanted, c, base)["fpr"]
+    counts = Counter(f"{r['split']}/{r['category']}" for r in scored)
+    (E.OUT / "results.md").write_text(ex.report_markdown(ex.per_modality(test, cal), variants, counts, source),
+                                      encoding="utf-8")
+    E.write_csv(E.OUT / "scores.csv", scored)
+
+    usable = [r for r in val if r["audio_raw"] != ""]
+    auc = roc_auc_score([label_of(r) for r in usable], [r["audio_raw"] for r in usable])
+    print(f"voice validation AUC {auc:.4f} on {len(usable)} clips")
+    a = cal.modalities[Modality.AUDIO]
+    for cat in sorted({r["category"] for r in usable}):
+        got = [a.apply(float(r["audio_raw"])) >= a.fake_threshold for r in usable if r["category"] == cat]
+        print(f"validation, flagged by voice, {cat}: {sum(got)}/{len(got)}")
+    print("##### BEGIN calibration.yaml\n" + text + "##### END calibration", flush=True)
+
+
+if __name__ == "__main__":
+    main()

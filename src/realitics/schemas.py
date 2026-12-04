@@ -12,6 +12,10 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 
+# Version of the audio preprocessing in nets.py. A calibration fitted under another version is not applied.
+AUDIO_PREPROCESSING = "v2: chunk rms -20 dBFS, noise floor 60 dB below, mel top_db 80"
+
+
 class Modality(str, Enum):
     VISUAL = "visual"
     TEMPORAL = "temporal"

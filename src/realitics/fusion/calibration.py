@@ -17,7 +17,7 @@ from typing import Optional
 import yaml
 from pydantic import BaseModel, Field
 
-from ..schemas import Evidence, Modality, ModalityResult, Status
+from ..schemas import AUDIO_PREPROCESSING, Evidence, Modality, ModalityResult, Status
 from .types import DecisionConfig, Thresholds
 
 SERIES_KEY = {Modality.VISUAL: ("visual.face_artifact", "high_frame"),
@@ -43,6 +43,7 @@ class Calibration(BaseModel):
     source: str = ""              # dataset, split and checkpoint hashes the numbers came from
     caveat: str = ""              # where the numbers stop being valid; shown on every report
     checkpoints: dict[str, str] = Field(default_factory=dict)   # file in models/ -> first 16 hex of its sha256
+    audio_preprocessing: str = ""  # schemas.AUDIO_PREPROCESSING at fitting time
     modalities: dict[Modality, ModalityCalibration] = Field(default_factory=dict)
 
 
@@ -56,15 +57,16 @@ NEEDS = {Modality.VISUAL: ("xception_ft.pt",), Modality.VISUAL_TEMPORAL: ("xcept
 
 
 def matching_weights(cal: Optional[Calibration], models_dir: str | Path) -> tuple[Optional[Calibration], list[str]]:
-    """Calibration is only valid for the exact weights it was fitted on. Drop every modality whose
-    checkpoint on disk differs; return the reduced calibration and the names dropped."""
+    """Calibration is only valid for the exact weights and preprocessing it was fitted on. Drop every modality
+    whose checkpoint on disk (or audio preprocessing) differs; return the reduced calibration and the names dropped."""
     if cal is None or not cal.checkpoints:
         return cal, []
     have = {}
     for name in cal.checkpoints:
         p = Path(models_dir) / name
         have[name] = hashlib.sha256(p.read_bytes()).hexdigest()[:16] if p.is_file() else None
-    stale = [m for m in cal.modalities if any(have.get(n) != cal.checkpoints.get(n) for n in NEEDS.get(m, ()))]
+    stale = [m for m in cal.modalities if any(have.get(n) != cal.checkpoints.get(n) for n in NEEDS.get(m, ()))
+             or (m is Modality.AUDIO and cal.audio_preprocessing != AUDIO_PREPROCESSING)]
     keep = {m: c for m, c in cal.modalities.items() if m not in stale}
     return cal.model_copy(update={"modalities": keep}), [m.value for m in stale]
 
