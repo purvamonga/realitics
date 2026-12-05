@@ -172,7 +172,7 @@ validation AUC at least 0.75; test scored once.
 |---|---|
 | A. Add a faint noise floor, keep the model | Rejected: at no level could any threshold separate genuine from synthetic |
 | D. Retrain with the same augmentation on genuine and synthetic speech | Trained on Google Colab after five cancelled Kaggle attempts. Rejected: one genuine stress case flagged (below) |
-| D′. D with quiet stretches removed before scoring | Not yet run |
+| D′. D with quiet stretches removed before scoring | Rejected: synthetic voices mostly stopped being flagged (below) |
 
 #### Candidate D results
 
@@ -202,6 +202,22 @@ hangover. Order in training mirrors inference: augment the clip, remove quiet fr
 and noise floor. At inference, a clip with less than 3 s left gives voice "unavailable"; chunk times are reported
 in source-video time. If D′ also fails, the fallback is a rule that stops the voice from voting on audio with
 digital silence or an unusually low floor (bounds from genuine validation clips), wrapped around model D.
+
+#### Candidate D′ results
+
+Validation AUC 0.9816 on 259 clips (41 left with under 3 s of audio); raw flag threshold 0.578. Genuine stress
+set 55 of 55 correct. **Failed:** synthetic demos flagged in only 5 of 10 cases (the rest scored low or the voice
+was unavailable), and the private recording scored 0.704, flagged. Removing quiet stretches was reverted.
+
+#### Fallback rule C on model D, fixed before measuring its limits
+
+- The voice analysis is shown but does not vote when a clip's share of exactly-zero samples is above the 99th
+  percentile of genuine (real video, real audio) validation clips, or the 5th percentile of its 25 ms frame levels
+  is below their 1st percentile (`colab/voice_floor_stats.py`). Model D and its calibration are unchanged.
+- Reading of the checks, decided beforehand: a non-voting voice on a genuine clip counts as not flagged; on a
+  synthetic clip it counts as a **miss** by the voice, and is reported as such. The synthetic-voice check can
+  therefore fail through the rule itself, wherever processing creates digital silence.
+- No limit is widened afterwards, and there is no further candidate.
 
 ## Run history
 
