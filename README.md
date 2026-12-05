@@ -15,14 +15,20 @@ Test split of FakeAVCeleb, identity-disjoint. Details and caveats: [docs/results
 |---|---|---|---|
 | Face only | 0.809 | 66.5% | 4.1% |
 | Face + face over time | 0.809 | 67.0% | 4.1% |
-| Face + face over time + voice | 0.999 | 99.6% | 8.1% |
+| Face + face over time + voice | 0.997 | 99.1% | 8.1% |
+
+**Treat face only as the dependable figure.** The voice result is probably flattering, by an unknown amount: in
+this dataset most synthetic voices carry digital silence or an unusually quiet background that genuine clips
+rarely have (68 of 75 and 53 of 75 synthetic-voice validation clips, against 2 of 75 genuine ones). The voice
+model was retrained to ignore that, but this dataset cannot show how far it succeeded.
 
 Lip-sync was measured too (validation AUC 0.745) and stays just under the 0.75 bar to vote, so it is shown in
 reports but does not change the verdict.
 
 **Scope:** these numbers, and the shipped calibration, apply to FakeAVCeleb-style talking-face clips. The face
 model was retrained on that dataset; the earlier FaceForensics++-style model scores only 0.56 AUC on it. On
-other footage behaviour is barely tested: nine genuine clips from one creator raised no false alarm.
+other footage behaviour is barely tested: nine genuine clips from one creator, also used when choosing the voice
+model, raised no false alarm.
 
 ## Setup
 
@@ -57,7 +63,12 @@ Optional lip-sync model (pretrained Wav2Lip SyncNet, research and non-commercial
 
 A model that is missing is simply not run, and the report says so.
 
-`configs/calibration.yaml` was fitted for the retrained face models (`xception_favc.pt` and `bilstm_favc.pt`,
+The voice model in use is the retrained one: save `audio_cnn_v4.pt` from `audio_export.zip` (the export of
+`colab/train_audio.ipynb`) as `models/audio_cnn.pt`. `configs/calibration.yaml` is bound to that exact file. A newly
+retrained file has a different hash and needs the `calibration.yaml` exported with it. Running
+`scripts/prepare_models.py` again puts the earlier, faulty voice model back, and its voice result then cannot vote.
+
+`configs/calibration.yaml` was also fitted for the retrained face models (`xception_favc.pt` and `bilstm_favc.pt`,
 produced by the Kaggle evaluation). Save them as `models/xception_ft.pt` and `models/bilstm.pt`. With any other
 face weights the face calibration is ignored, the report says so, and no video can be called `LIKELY_REAL`. Running
 `scripts/prepare_models.py` again overwrites both files with the original notebook weights.
@@ -110,9 +121,10 @@ to the log in stages, which survives a cancelled session.
 
 ## Limitations
 
-- **The voice analysis false-alarms on recordings with near-silent gaps** (noise suppression, noise gates, edits)
-  and on band-limited audio. See [docs/results.md](docs/results.md). Do not rely on a verdict raised by voice
-  alone.
+- **Do not rely on a verdict raised by voice alone.** The earlier voice model mistook near-silent gaps for synthetic
+  speech. The retrained one is far less sensitive to that, but it was released with one agreed check not met (one
+  noise-gated genuine clip is still flagged), and it flagged 3 of 74 genuine test clips. See
+  [docs/results.md](docs/results.md).
 
 - Scores are model outputs. They are not proof, and not the probability that a video was manipulated.
 - Evaluation uses FakeAVCeleb clips, which are pre-cropped talking faces. Performance on full-frame, heavily
