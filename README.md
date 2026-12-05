@@ -17,18 +17,20 @@ Test split of FakeAVCeleb, identity-disjoint. Details and caveats: [docs/results
 | Face + face over time | 0.809 | 67.0% | 4.1% |
 | Face + face over time + voice | 0.997 | 99.1% | 8.1% |
 
-**Treat face only as the dependable figure.** The voice result is probably flattering, by an unknown amount: in
-this dataset most synthetic voices carry digital silence or an unusually quiet background that genuine clips
-rarely have (68 of 75 and 53 of 75 synthetic-voice validation clips, against 2 of 75 genuine ones). The voice
-model was retrained to ignore that, but this dataset cannot show how far it succeeded.
+**Treat face only as the dependable figure.** The voice result does not carry over to other speech: on 600 outside
+clips (the In-the-Wild set) the voice model performed at chance, AUC 0.467
+([details](docs/results.md#voice-outside-speech-test-2026-12-05)). Even inside FakeAVCeleb it is probably
+flattering: most of the dataset's synthetic voices carry digital silence or an unusually quiet background that
+genuine clips rarely have (68 of 75 and 53 of 75 synthetic-voice validation clips, against 2 of 75 genuine ones).
+The voice model was retrained to ignore that, but this dataset cannot show how far it succeeded.
 
 Lip-sync was measured too (validation AUC 0.745) and stays just under the 0.75 bar to vote, so it is shown in
 reports but does not change the verdict.
 
 **Scope:** these numbers, and the shipped calibration, apply to FakeAVCeleb-style talking-face clips. The face
 model was retrained on that dataset; the earlier FaceForensics++-style model scores only 0.56 AUC on it. On
-other footage behaviour is barely tested: nine genuine clips from one creator, also used when choosing the voice
-model, raised no false alarm.
+other video behaviour is barely tested: nine genuine clips from one creator, also used when choosing the voice
+model, raised no false alarm. On other speech the voice model failed, as above.
 
 ## Setup
 
@@ -121,16 +123,19 @@ to the log in stages, which survives a cancelled session.
 
 ## Limitations
 
-- **Do not rely on a verdict raised by voice alone.** The earlier voice model mistook near-silent gaps for synthetic
-  speech. The retrained one is far less sensitive to that, but it was released with one agreed check not met (one
-  noise-gated genuine clip is still flagged), and it flagged 3 of 74 genuine test clips. See
-  [docs/results.md](docs/results.md).
+- **Do not rely on the voice result outside FakeAVCeleb.** On outside speech it was at chance: a flag does not show
+  that a voice is synthetic, and a pass does not show that it is genuine. `LIKELY_REAL` requires an unflagged voice
+  result, so it is weaker there too. The model was also released with one agreed check not met (one noise-gated
+  genuine clip is still flagged). See [docs/results.md](docs/results.md).
+- **Audio shorter than 3 s is flagged largely because it is short, and it still votes.** In the outside test 76 of
+  83 genuine clips under 2 s were flagged. A genuine video with that little sound can be called `LIKELY_FAKE` by the
+  voice alone.
 
 - Scores are model outputs. They are not proof, and not the probability that a video was manipulated.
 - Evaluation uses FakeAVCeleb clips, which are pre-cropped talking faces. Performance on full-frame, heavily
   compressed or unseen manipulation methods is not established.
 - Only the primary face is analyzed. The face models read at most the first 600 frames.
-- The voice analysis detects synthetic-speech traces. It does not identify the speaker.
+- The voice analysis is meant to detect synthetic-speech traces. It does not identify the speaker.
 - The face-over-time score combines appearance and change over time; there is no separate pure temporal model.
 
 ## Credits
