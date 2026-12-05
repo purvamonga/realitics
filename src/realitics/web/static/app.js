@@ -82,6 +82,7 @@ function cardFor(r, report) {
   else if (r.modality === "crossmodal") state = r.details.agree ? ["inconclusive", "Face and voice agree"] : ["inconclusive", "Face and voice differ"];
   else if (!cal) state = ["novote", "Not calibrated"];
   else if (!cal.gate) state = ["novote", "Shown only: too weak on validation"];
+  else if (r.status === "DEGRADED") state = ["novote", "Shown only: cannot vote"];
   else if (r.reliability < 0.3) state = ["novote", "Shown only: input quality too low"];
   else if (cal.calibrated_score >= cal.fake_threshold) state = ["suspicious", "Suspicious"];
   else if (cal.calibrated_score <= cal.real_threshold) state = ["unremarkable", "Nothing notable"];
