@@ -15,7 +15,7 @@ Test split of FakeAVCeleb, identity-disjoint. Details and caveats: [docs/results
 |---|---|---|---|
 | Face only | 0.809 | 66.5% | 4.1% |
 | Face + face over time | 0.809 | 67.0% | 4.1% |
-| Face + face over time + voice | 0.997 | 99.1% | 8.1% |
+| Face + face over time + voice | 0.997 | 98.7% | 8.1% |
 
 **Treat face only as the dependable figure.** The voice result does not carry over to other speech: on 600 outside
 clips (the In-the-Wild set) the voice model performed at chance, AUC 0.467
@@ -102,7 +102,8 @@ Tests:
    analysis's thresholds. An analysis whose validation AUC is below 0.75 is shown but may not vote.
 3. One reliable analysis above its threshold gives `LIKELY_FAKE`, and the report names it. Fakes often touch only
    one stream, so a genuine face does not cancel a synthetic voice.
-4. `LIKELY_REAL` needs a usable face result and a usable voice result, none of them suspicious.
+4. `LIKELY_REAL` needs a usable face result and a usable voice result, none of them suspicious. The voice is usable
+   only if the audio has at least 3 s; shorter audio is scored and shown but does not vote.
 5. Everything else is `UNCERTAIN`. Without a calibration file every verdict is `UNCERTAIN`.
 
 ## Evaluation on Kaggle
@@ -127,9 +128,9 @@ to the log in stages, which survives a cancelled session.
   that a voice is synthetic, and a pass does not show that it is genuine. `LIKELY_REAL` requires an unflagged voice
   result, so it is weaker there too. The model was also released with one agreed check not met (one noise-gated
   genuine clip is still flagged). See [docs/results.md](docs/results.md).
-- **Audio shorter than 3 s is flagged largely because it is short, and it still votes.** In the outside test 76 of
-  83 genuine clips under 2 s were flagged. A genuine video with that little sound can be called `LIKELY_FAKE` by the
-  voice alone.
+- **Audio shorter than 3 s gets no voice vote.** Its score follows length more than authenticity: in the outside
+  test 76 of 83 genuine clips under 2 s were over the threshold. Such a video cannot be called `LIKELY_REAL`, and
+  only the face analyses can call it `LIKELY_FAKE`.
 
 - Scores are model outputs. They are not proof, and not the probability that a video was manipulated.
 - Evaluation uses FakeAVCeleb clips, which are pre-cropped talking faces. Performance on full-frame, heavily

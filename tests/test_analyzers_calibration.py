@@ -59,6 +59,40 @@ def test_single_modality_fake_is_not_diluted(tmp_path):
     assert results[-1].details == {"face": "unremarkable", "voice": "suspicious", "agree": False}
 
 
+def short_run(tmp_path, face_score, voice_score):
+    """A clip whose audio has no complete 3 s chunk: one zero-padded chunk only."""
+    backend = VisualBackend(lambda f: "face", lambda faces: ([face_score] * len(faces), face_score))
+    audio = AudioAnalyzer(lambda w: ([(0.0, 2.0, True, voice_score)], voice_score))
+    ctx = context(tmp_path, np.full(32000, 0.1))
+    results = calibrate([VisualAnalyzer(backend).analyze(ctx), TemporalAnalyzer(backend).analyze(ctx),
+                         audio.analyze(ctx)], CAL)
+    return results, cross_modal(results, CAL), decide(results, decision_config(FUSION, CAL))
+
+
+def test_short_audio_is_shown_but_does_not_vote(tmp_path):
+    for voice_score in (0.99, 0.02):                        # neither a fake nor a real vote
+        results, cross, d = short_run(tmp_path, 0.02, voice_score)
+        voice = results[2]
+        assert voice.status is Status.OK and voice.raw_score == voice_score and voice.reliability == 0
+        assert d.label is Label.UNCERTAIN and Modality.AUDIO not in d.modalities_used
+        assert any("audio" in r and "complete 3 s" in r for r in d.uncertainty_reasons)
+        assert cross.status is Status.UNAVAILABLE and "voice" in cross.status_reason
+        assert [e.type for e in voice.evidence] == ["clip_score"]
+
+
+def test_fake_face_still_decides_with_short_audio(tmp_path):
+    d = short_run(tmp_path, 0.99, 0.02)[2]
+    assert d.label is Label.LIKELY_FAKE and Modality.AUDIO not in d.modalities_used
+
+
+def test_one_complete_chunk_is_enough_to_vote(tmp_path):
+    for samples, reliability in ((48000, 1.0), (47999, 0.0)):
+        wave = np.full(samples, 0.1)
+        audio = AudioAnalyzer(lambda w: ([(0.0, len(w) / 16000, len(w) < 48000, 0.5)], 0.5))
+        r = audio.analyze(context(tmp_path, wave))
+        assert r.reliability == reliability and (r.status_reason is None) == (reliability == 1.0)
+
+
 def test_real_needs_both_face_and_voice(tmp_path):
     assert run(tmp_path, 0.02, 0.02, 0.02)[1].label is Label.LIKELY_REAL
     backend = VisualBackend(lambda f: "face", lambda faces: ([0.02] * len(faces), 0.02))

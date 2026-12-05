@@ -23,9 +23,11 @@ recording style and face cropping appear in training and test. It is not evidenc
 |---|---|---|---|---|---|---|---|
 | Face, frames (label: face manipulated) | 297 | 1.000 | 1.000 | 1.000 | 0.020 | 0.002 | 0.000 |
 | Face over time | 297 | 1.000 | 1.000 | 1.000 | 0.020 | 0.003 | 0.000 |
-| Voice, retrained (label: voice synthetic) | 298 | 0.993 | 0.997 | 0.960 | 0.027 | 0.027 | 0.029 |
+| Voice, retrained (label: voice synthetic) | 294 | 0.993 | 0.997 | 0.959 | 0.027 | 0.027 | 0.029 |
 
-The earlier voice model, now replaced, measured AUC 0.998 (validation 0.999), recall 0.993, FPR 0.041.
+The voice row and the E3 figures include the later rule that audio under 3 s does not vote (see the end of the
+outside-speech section). The earlier voice model, now replaced, measured AUC 0.998 (validation 0.999), recall 0.993,
+FPR 0.041, without that rule.
 
 ## Does adding modalities help? Any manipulation versus genuine (test)
 
@@ -35,8 +37,8 @@ The earlier voice model, now replaced, measured AUC 0.998 (validation 0.999), re
 |---|---|---|---|---|---|---|---|---|
 | E1 face frames only | 0.809 | 0.980 | 0.665 (0.601-0.724) | 0.793 | 0.041 (0.014-0.113) | 0.321 | 0.020 | 0.743 |
 | E2 + face over time | 0.809 | 0.980 | 0.670 (0.606-0.728) | 0.796 | 0.041 (0.014-0.113) | 0.317 | 0.020 | 0.747 |
-| E3 + voice (retrained) | 0.997 | 0.974 | 0.991 (0.968-0.998) | 0.982 | 0.081 (0.038-0.166) | 0.009 | 0.010 | 0.973 |
-| E3 with the earlier voice model (replaced) | 0.999 | 0.974 | 0.996 (0.975-0.999) | 0.985 | 0.081 (0.038-0.166) | 0.004 | 0.010 | 0.976 |
+| E3 + voice (retrained) | 0.997 | 0.974 | 0.987 (0.961-0.995) | 0.980 | 0.081 (0.038-0.166) | 0.009 | 0.013 | 0.973 |
+| E3 with the earlier voice model (replaced, no short-audio rule) | 0.999 | 0.974 | 0.996 (0.975-0.999) | 0.985 | 0.081 (0.038-0.166) | 0.004 | 0.010 | 0.976 |
 | E4 + lip-sync | same as E3: lip-sync did not qualify to vote (see below) | | | | | | | |
 
 Share of test clips flagged `LIKELY_FAKE`, by category (video-audio):
@@ -45,7 +47,7 @@ Share of test clips flagged `LIKELY_FAKE`, by category (video-audio):
 |---|---|---|---|---|
 | E1 | 0.987 | 1.000 | 0.013 | 0.041 |
 | E2 | 0.987 | 1.000 | 0.027 | 0.041 |
-| E3 | 1.000 | 1.000 | 0.973 | 0.081 |
+| E3 | 0.987 | 1.000 | 0.973 | 0.081 |
 
 Confusion counts:
 
@@ -53,7 +55,7 @@ Confusion counts:
 |---|---|---|
 | E1 | 3 / 68 / 3 | 149 / 72 / 3 |
 | E2 | 3 / 68 / 3 | 150 / 71 / 3 |
-| E3 | 6 / 65 / 3 | 222 / 2 / 0 |
+| E3 | 6 / 65 / 3 | 221 / 2 / 1 |
 
 ## Reading these numbers
 
@@ -92,7 +94,7 @@ By category against genuine clips (validation and test pooled, descriptive only)
 
 The plan fixed a bar of 0.75 validation AUC for an analysis to vote. Lip-sync misses it narrowly (0.745), so it
 is shown but does not vote, and E4 equals E3. The bar was not moved after seeing the number. It is a weak
-signal here, and with the voice analysis already missing only 2 of 224 manipulated test clips there was little
+signal here, and with the voice analysis already missing only 3 of 224 manipulated test clips there was little
 left for it to add.
 
 The quality gate originally required 40 speech windows, which no short clip can reach. It was lowered to 10
@@ -262,7 +264,8 @@ The project owner chose to release **model D without the rule**, knowing that it
 check: 1 of 55 cases is flagged. That is an accepted exception, not a pass. The rule's code was removed.
 
 Test split, scored once for model D: voice flagged fake-fake 71/75, real video with fake audio 73/75, fake video
-with real audio 1/74, genuine 3/74. Full-system figures are in the tables above.
+with real audio 1/74, genuine 3/74. At release the full system had recall 0.991; the tables above include the
+short-audio rule added later.
 
 - The voice figures are probably still flattering. 69 of 75 and 54 of 75 synthetic-voice test clips fall outside
   the genuine limits measured for the rule, against 4 of 74 genuine ones, so this dataset cannot separate
@@ -335,10 +338,10 @@ Added after scoring; it reuses the same scores.
 | 3 to 6 s | 2/95 | 10/99 |
 | 6 s and longer | 0/32 | 7/90 |
 
-- The flag follows length far more than authenticity. A clip with no complete 3 s chunk is scored from a padded
-  chunk with reliability 0.6, above the 0.3 needed to vote, and one voice flag is enough for `LIKELY_FAKE`. **A
-  genuine video with under 3 s of audio can be called fake by the voice alone.** The likely cause is that the model
-  reacts to the padded remainder; that has not been shown.
+- The flag follows length far more than authenticity. At the time of the test a clip with no complete 3 s chunk was
+  scored from a padded chunk with reliability 0.6, above the 0.3 needed to vote, and one voice flag is enough for
+  `LIKELY_FAKE`. **A genuine video with under 3 s of audio could be called fake by the voice alone.** The likely
+  cause is that the model reacts to the padded remainder; that has not been shown.
 - The +0.74 correlation above is a length effect: among genuine clips of 3 s or longer it is -0.07. Among synthetic
   clips of 3 s or longer a quieter background still goes with a higher score (-0.57).
 
@@ -360,8 +363,27 @@ model and flags more genuine ones.
   face analyses or the full verdict.
 - Outside FakeAVCeleb, a voice flag is not good evidence of a synthetic voice, and an unflagged voice is not good
   evidence of a genuine one. `LIKELY_REAL` requires an unflagged voice result, so it is weaker there too.
-- No model, threshold or rule was changed after this test. These 600 clips are now spent for choosing or tuning a
-  voice model.
+- No model or threshold was changed after this test; one voting rule was (below). These 600 clips are now spent for
+  choosing or tuning a voice model.
+
+### Change made after the test: audio under 3 s does not vote (2026-12-05)
+
+The project owner chose this after seeing the result above. A clip with no complete 3 s chunk now gets voice
+reliability 0: the score is shown with the reason, it does not vote, and it is left out of the face-voice
+comparison. The video can then not be `LIKELY_REAL`; the face analyses can still make it `LIKELY_FAKE`.
+
+- On the outside sample this leaves the clips of 3 s or longer voting (over the threshold: 2/127 genuine, 17/189
+  synthetic). That follows from the rule. The sample prompted the rule, so it is not independent support for it, and
+  the model is no better on longer outside audio.
+- On FakeAVCeleb 3 of 300 validation and 4 of 298 test clips are that short, all fake video with fake audio.
+  Validation full-system figures do not change. On test one of those fakes is no longer flagged and comes out
+  `UNCERTAIN`: recall 0.991 to 0.987.
+- The calibration was not refitted. The raw flag level comes from genuine validation clips, none of which is that
+  short. `n_val` and the validation AUC in `configs/calibration.yaml` still count the 3 short validation clips.
+- The test split's stored scores were read again only to update the figures for this rule; nothing was chosen from
+  them.
+- Check on the dashboard's code: a 1.4 s cut of a genuine vlog clip was `LIKELY_FAKE` by voice alone (score 0.79)
+  before the change and is `UNCERTAIN` after it.
 
 ## Run history
 

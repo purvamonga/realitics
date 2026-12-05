@@ -22,7 +22,8 @@ def decide(results: list[ModalityResult], cfg: DecisionConfig, multiple_faces: b
         elif r.calibrated_score is None:
             reasons.append(f"{m.value}: no calibrated score, cannot vote")
         elif r.reliability < cfg.min_reliability:
-            reasons.append(f"{m.value}: reliability {r.reliability:.2f} is below {cfg.min_reliability}")
+            why = f" ({r.status_reason})" if r.status_reason else ""
+            reasons.append(f"{m.value}: reliability {r.reliability:.2f} is below {cfg.min_reliability}{why}")
         else:
             usable.append(r)
 

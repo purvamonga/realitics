@@ -82,14 +82,14 @@ function cardFor(r, report) {
   else if (r.modality === "crossmodal") state = r.details.agree ? ["inconclusive", "Face and voice agree"] : ["inconclusive", "Face and voice differ"];
   else if (!cal) state = ["novote", "Not calibrated"];
   else if (!cal.gate) state = ["novote", "Shown only: too weak on validation"];
-  else if (r.reliability < 0.3) state = ["novote", "Shown only: input quality too low"];
+  else if (r.reliability < 0.3) state = ["novote", r.status_reason ? "Shown only: does not vote" : "Shown only: input quality too low"];
   else if (cal.calibrated_score >= cal.fake_threshold) state = ["suspicious", "Suspicious"];
   else if (cal.calibrated_score <= cal.real_threshold) state = ["unremarkable", "Nothing notable"];
   else state = ["inconclusive", "Inconclusive"];
 
   const card = el("article", { className: "card" }, el("h3", { textContent: name(r.modality) }),
     el("p", { className: `state ${state[0]}`, textContent: state[1] }));
-  if (r.status === "UNAVAILABLE" || r.status === "DEGRADED") card.append(el("p", { className: "muted", textContent: r.status_reason || "" }));
+  if (r.status_reason) card.append(el("p", { className: "muted", textContent: r.status_reason }));
   if (cal) {
     const meter = el("div", { className: "meter" });
     meter.setAttribute("role", "img");
