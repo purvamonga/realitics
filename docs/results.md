@@ -67,8 +67,8 @@ Confusion counts:
 - **Thresholds are very aggressive**, because validation separation is nearly perfect. In raw model scores a
   clip is flagged from about 0.085 (face frames), 0.002 (face over time) and 0.524 (voice). The "clear" and
   "flag" thresholds coincide, so no single analysis can come out inconclusive. One analysis is enough for
-  `LIKELY_FAKE`. **This calibration was validated on FakeAVCeleb-style clips only.** Outside them only the small
-  check below has been run.
+  `LIKELY_FAKE`. **This calibration was validated on FakeAVCeleb-style clips only.** Outside them two small checks
+  have been run: a false-alarm check on video and a speech test that the voice model failed (both below).
 - The retrained voice model kept its last training epoch (no early stopping). The release choice among candidates
   used validation and the stress set below, never the test split.
 - Fake clips may borrow a donor identity from another split; splits are disjoint by target identity only.
@@ -266,9 +266,102 @@ with real audio 1/74, genuine 3/74. Full-system figures are in the tables above.
 
 - The voice figures are probably still flattering. 69 of 75 and 54 of 75 synthetic-voice test clips fall outside
   the genuine limits measured for the rule, against 4 of 74 genuine ones, so this dataset cannot separate
-  recognising synthetic speech from recognising its silence.
+  recognising synthetic speech from recognising its silence. A later test on outside speech found the model at
+  chance level (below).
 - The private recording is judged `LIKELY_REAL` by a narrow margin (0.518 against 0.524). A re-encoded copy could
   fall on the other side.
+
+## Voice: outside-speech test (2026-12-05)
+
+The released voice model (D) and its shipped calibration, unchanged, on speech from outside FakeAVCeleb. The test
+rules were written to a local file before any of these clips was downloaded or scored; that file was not committed
+beforehand.
+
+**Result: the voice model does not carry over to this speech.** AUC 0.467 (95% interval 0.421 to 0.515), which is
+chance level.
+
+### Sample and rules
+
+- The In-the-Wild audio deepfake set (deepfake-total.com/in_the_wild: genuine and synthetic speech of public
+  figures), through the Kaggle re-upload `bhaveshkumars/release-in-the-wild`, version 1, `test` folder (1997
+  genuine, 1182 synthetic files). Labels are the uploader's folder names and were not checked against the original
+  metadata.
+- 300 files per class: `random.Random(20261205).sample(sorted(file_names), 300)`, a fresh generator for each.
+- Each file went through the dashboard's audio extraction and voice analyzer. Flagged means at or above the shipped
+  threshold (raw about 0.524). Nothing was fitted. 5 clips were unavailable as silent (4 genuine, 1 synthetic).
+- Fixed in advance: AUC below 0.65 means the model does not carry over; at least 0.75 with at most 10% of genuine
+  clips flagged means it does reasonably; anything else is partial. An AUC inside the silence limits much lower
+  than overall means it leans on silence.
+- Control: through the same script the two synthetic-voice demos scored 0.995 and 0.972, the two genuine demos
+  0.127 and 0.073, and one genuine vlog clip 0.103. The 0.995 and 0.103 clips had given the same scores on the
+  dashboard.
+
+### Silence traits, measured before scoring
+
+| | Genuine | Synthetic |
+|---|---|---|
+| Outside the limits of fallback rule C | 69/300 | 210/300 |
+| Exact-zero share above the limit | 0 | 27 |
+| Quiet-frame level below the limit | 69 | 209 |
+| Quiet-frame level, median (dBFS) | -55.2 | -67.5 |
+
+### Released model
+
+| Clips | Genuine flagged (95% interval) | Synthetic flagged (95% interval) | AUC (95% interval) |
+|---|---|---|---|
+| All usable | 100/296 = 33.8% (28.6-39.3) | 77/299 = 25.8% (21.1-31.0) | 0.467 (0.421-0.515) |
+| Inside the silence limits | 74/228 = 32.5% (26.7-38.8) | 11/89 = 12.4% (7.0-20.8) | 0.340 (0.272-0.409) |
+| Outside the silence limits | 26/68 = 38.2% (27.6-50.1) | 66/210 = 31.4% (25.5-38.0) | 0.477 (0.390-0.568) |
+| 3 s or longer | 2/127 = 1.6% (0.4-5.6) | 17/189 = 9.0% (5.7-13.9) | 0.610 (0.548-0.669) |
+| Under 3 s | 98/169 = 58.0% (50.5-65.2) | 60/110 = 54.5% (45.2-63.5) | 0.467 (0.398-0.533) |
+
+- No subset reaches 0.65. On clips of 3 s or longer false alarms are rare, but only 9% of synthetic clips are
+  caught.
+- The silence reading fixed in advance is met (0.340 inside the limits against 0.467 overall): there, synthetic
+  clips score lower than genuine ones (median raw 0.099 against 0.273). Clip length makes this ambiguous, because
+  synthetic clips are longer here (median 4.15 s against 2.76 s) and longer clips score lower.
+- Spearman correlation of the score, within class: with exact-zero share +0.74 (genuine) and +0.50 (synthetic);
+  with quiet-frame level -0.07 and -0.45.
+
+### Short audio
+
+Added after scoring; it reuses the same scores.
+
+| Length | Genuine flagged | Synthetic flagged |
+|---|---|---|
+| Under 1.5 s | 30/30 | 17/18 |
+| 1.5 to 2 s | 46/53 | 23/31 |
+| 2 to 3 s | 22/86 | 20/61 |
+| 3 to 6 s | 2/95 | 10/99 |
+| 6 s and longer | 0/32 | 7/90 |
+
+- The flag follows length far more than authenticity. A clip with no complete 3 s chunk is scored from a padded
+  chunk with reliability 0.6, above the 0.3 needed to vote, and one voice flag is enough for `LIKELY_FAKE`. **A
+  genuine video with under 3 s of audio can be called fake by the voice alone.** The likely cause is that the model
+  reacts to the padded remainder; that has not been shown.
+- The +0.74 correlation above is a length effect: among genuine clips of 3 s or longer it is -0.07. Among synthetic
+  clips of 3 s or longer a quieter background still goes with a higher score (-0.57).
+
+### Earlier model, for context
+
+| Clips | Genuine flagged | Synthetic flagged | AUC |
+|---|---|---|---|
+| All usable | 56.8% | 55.2% | 0.444 |
+| Inside the silence limits | 56.1% | 36.0% | 0.336 |
+| 3 s or longer | 6.3% | 36.5% | 0.700 |
+| Under 3 s | 94.7% | 87.3% | 0.248 |
+
+It is no better overall. On clips of 3 s or longer it ranks and catches synthetic voices better than the released
+model and flags more genuine ones.
+
+### What this does and does not show
+
+- It covers the voice model only, on audio alone, in English speech of public figures. It says nothing about the
+  face analyses or the full verdict.
+- Outside FakeAVCeleb, a voice flag is not good evidence of a synthetic voice, and an unflagged voice is not good
+  evidence of a genuine one. `LIKELY_REAL` requires an unflagged voice result, so it is weaker there too.
+- No model, threshold or rule was changed after this test. These 600 clips are now spent for choosing or tuning a
+  voice model.
 
 ## Run history
 
