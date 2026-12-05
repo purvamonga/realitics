@@ -86,6 +86,17 @@ def visual_scores(faces: torch.Tensor, xception: nn.Module, bilstm: nn.Module, b
     return frame, float(torch.sigmoid(bilstm(seq, torch.tensor([seq.shape[1]])))[0])
 
 
+def floor_stats(wave: np.ndarray) -> tuple[float, float]:
+    """(share of exactly-zero samples, 5th percentile of the 25 ms frame levels in dBFS) of a mono 16 kHz clip.
+    The voice abstention rule is defined on these two numbers."""
+    w = np.asarray(wave, dtype=np.float64)
+    frames = w[:len(w) // 400 * 400].reshape(-1, 400)
+    if not len(frames):
+        return 1.0, -200.0
+    db = 10 * np.log10(np.maximum((frames ** 2).mean(1), 1e-20))
+    return float(np.mean(w == 0)), float(np.percentile(db, 5))
+
+
 def condition_chunk(chunk: np.ndarray, real: int) -> np.ndarray:
     """One zero-padded 3 s chunk whose first `real` samples are audio -> a fixed level (-20 dBFS) with a faint
     noise floor 60 dB below it. Loudness, exact digital zeros and padding then carry no information.
