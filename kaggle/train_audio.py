@@ -217,7 +217,7 @@ def main():
         if clip is None:
             rec.update(audio_status="UNAVAILABLE", audio_rel=0.0, audio_raw="")
         else:
-            rec.update(audio_status="OK", audio_raw=clip, audio_rel=1.0 if any(not s[2] for s in spans) else 0.6)
+            rec.update(audio_status="OK", audio_raw=clip, audio_rel=1.0 if any(not s[2] for s in spans) else 0.0)  # as AudioAnalyzer
         scored.append(rec)
 
     val = [r for r in scored if r["split"] == "val"]

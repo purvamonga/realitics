@@ -13,8 +13,10 @@ from .context import AnalysisContext
 
 MODEL_ID = "audio-cnn-v3"
 SILENCE_RMS = 0.002          # quieter than this overall: nothing to analyze (quality gate, not evidence)
-SEMANTICS = ("Mean fake score of the audio model over complete 3 s chunks (all chunks if none is complete); higher = "
-             "rated more synthetic-speech-like. Raw model output, not a probability and not speaker identity.")
+SEMANTICS = ("Mean fake score of the audio model over complete 3 s chunks (all chunks if none is complete, and then "
+             "the voice does not vote); higher = rated more synthetic-speech-like. Raw model output, not a probability "
+             "and not speaker identity.")
+SHORT_REASON = "no complete 3 s of audio: the voice score is shown but does not vote"  # such scores follow length
 
 
 class AudioAnalyzer(Analyzer):
@@ -44,8 +46,8 @@ class AudioAnalyzer(Analyzer):
         summary = Evidence(id="audio-summary", modality=self.modality, type="clip_score", t_start=rows[0][0],
                            t_end=rows[-1][1], measured_value=clip, source_model=MODEL_ID,
                            description_key="audio.synthetic_speech", raw_refs=refs)
-        return ModalityResult(modality=self.modality, status=Status.OK, raw_score=clip,
-                              reliability=1.0 if full else 0.6, evidence=[summary], model_id=MODEL_ID,
+        return ModalityResult(modality=self.modality, status=Status.OK, status_reason=None if full else SHORT_REASON,
+                              raw_score=clip, reliability=1.0 if full else 0.0, evidence=[summary], model_id=MODEL_ID,
                               score_semantics=SEMANTICS, details={**refs, "series": series})
 
 
