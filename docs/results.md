@@ -171,7 +171,37 @@ validation AUC at least 0.75; test scored once.
 | Candidate | Outcome |
 |---|---|
 | A. Add a faint noise floor, keep the model | Rejected: at no level could any threshold separate genuine from synthetic |
-| D. Retrain with the same augmentation on genuine and synthetic speech | Written and tested on a few clips; not trained yet. Five Kaggle attempts were cancelled (exit 137) after 2 to 4 minutes with about 31 GB free |
+| D. Retrain with the same augmentation on genuine and synthetic speech | Trained on Google Colab after five cancelled Kaggle attempts. Rejected: one genuine stress case flagged (below) |
+| D′. D with quiet stretches removed before scoring | Not yet run |
+
+#### Candidate D results
+
+Validation AUC 0.9968 (300 clips); validation clips flagged by voice: fake-fake 75/75, real video with fake
+audio 72/75, fake video with real audio 1/75, genuine 1/75. Raw flag threshold 0.524.
+
+| Check | Earlier model | Candidate D |
+|---|---|---|
+| Genuine stress set (11 clips, 5 conditions) correct | 25 of 55 | 54 of 55 |
+| Synthetic-voice demos still flagged (2 clips, 5 conditions) | 10 of 10 | 10 of 10 |
+| Processing never used in training or selection (AAC, MP3, Opus, echo, 8 kHz, denoise) | not run | genuine 66 of 66, synthetic 12 of 12 |
+| Private recording | 0.680, flagged | 0.518, not flagged |
+
+- **Failure:** one genuine demo clip scores 0.929 when noise-gated. The gate level used sits close to that clip's
+  own loudness, so it cuts into the speech, but it is still a failure of the check as fixed.
+- **The private recording passes only by 0.006.** Its score is about twice that of the highest genuine reference
+  clip, 43 of its 96 chunks exceed the threshold, and it reads as clean only because the "clear" and "flag"
+  thresholds coincide.
+- Both genuine FakeAVCeleb demo clips are identical files in the training split, and the speakers of the two
+  synthetic demos are in it too. The outside-footage evidence is the nine vlog clips (genuine only).
+- Candidate D's test-split numbers have not been read; the test split is evaluated once, for whatever ships.
+
+#### Candidate D′, fixed before running
+
+Same data, augmentation, epochs and seed as D. Voice activity: 25 ms frames at or above -45 dBFS are kept, no
+hangover. Order in training mirrors inference: augment the clip, remove quiet frames, take 3 s, then fix level
+and noise floor. At inference, a clip with less than 3 s left gives voice "unavailable"; chunk times are reported
+in source-video time. If D′ also fails, the fallback is a rule that stops the voice from voting on audio with
+digital silence or an unusually low floor (bounds from genuine validation clips), wrapped around model D.
 
 ## Run history
 
