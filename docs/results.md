@@ -233,6 +233,21 @@ Recorded before the stress set or the private recording was run against them. Cl
 
 The rule therefore removes the voice vote from most synthetic-voice clips in this dataset.
 
+#### Fallback C results
+
+| Check | Result |
+|---|---|
+| Genuine stress set (55 cases) | Passed: none flagged. The voice did not vote in 6 of 11 noise-gated and all 11 quietest-zeroed cases |
+| Synthetic-voice demos (10 cases) | **Failed: 0 flagged.** The rule silences the voice on both demos under every processing |
+| Private recording | Not flagged, only because the voice does not vote; the full system answers UNCERTAIN |
+| Validation AUC of model D | 0.9968 |
+
+Full system with the rule: both synthetic demos and one face-swap clip are still LIKELY_FAKE on the face alone;
+two genuine clips checked are LIKELY_REAL. The test split has not been scored.
+
+**No candidate passed all the checks, and there is no further candidate. Nothing from this branch has been
+released; `main` still runs the earlier voice model with the fault described above.**
+
 ## Run history
 
 | Notebook version | Outcome |
