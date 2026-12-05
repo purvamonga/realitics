@@ -69,22 +69,6 @@ def test_real_needs_both_face_and_voice(tmp_path):
     assert d.label is Label.UNCERTAIN and any("audio" in r for r in d.uncertainty_reasons)
 
 
-def test_voice_with_digital_silence_is_shown_but_cannot_vote(tmp_path):
-    wave = np.random.default_rng(0).normal(0, 0.1, 96000)
-    wave[:48000] = 0.0                                      # half the clip is exact digital silence
-    audio = AudioAnalyzer(lambda w: ([(0.0, 3.0, False, 0.99), (3.0, 6.0, False, 0.99)], 0.99))
-    backend = VisualBackend(lambda f: "face", lambda faces: ([0.02] * len(faces), 0.02))
-    ctx = context(tmp_path, wave)
-    results = calibrate([VisualAnalyzer(backend).analyze(ctx), TemporalAnalyzer(backend).analyze(ctx),
-                         audio.analyze(ctx)], CAL)
-    voice = results[2]
-    assert voice.status is Status.DEGRADED and voice.raw_score == 0.99
-    assert [e.type for e in voice.evidence] == ["clip_score"]          # no flagged segments
-    assert cross_modal(results, CAL).status is Status.UNAVAILABLE
-    d = decide(results, decision_config(FUSION, CAL))
-    assert d.label is Label.UNCERTAIN and any("noise floor" in r for r in d.uncertainty_reasons)
-
-
 def test_nothing_is_decided_without_calibration(tmp_path):
     backend = VisualBackend(lambda f: "face", lambda faces: ([0.99] * len(faces), 0.99))
     results = [VisualAnalyzer(backend).analyze(context(tmp_path))]

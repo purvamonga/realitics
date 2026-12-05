@@ -15,27 +15,6 @@ MODEL_ID = "audio-cnn-v3"
 SILENCE_RMS = 0.002          # quieter than this overall: nothing to analyze (quality gate, not evidence)
 SEMANTICS = ("Mean fake score of the audio model over complete 3 s chunks (all chunks if none is complete); higher = "
              "rated more synthetic-speech-like. Raw model output, not a probability and not speaker identity.")
-# Outside these limits the voice is shown but does not vote: the model's training data tied digital silence and
-# very low noise floors to synthetic speech. From genuine validation clips (colab/voice_floor_stats.py).
-MAX_ZERO_SHARE = 0.009667968750000007
-MIN_FLOOR_DBFS = -62.27258363612754
-QUIET_REASON = "the audio has digital silence or a noise floor below anything in the genuine validation clips"
-
-
-def floor_stats(wave: np.ndarray) -> tuple[float, float]:
-    """(share of exactly-zero samples, 5th percentile of the 25 ms frame levels in dBFS) of a mono 16 kHz clip.
-    The voice abstention rule is defined on these two numbers."""
-    w = np.asarray(wave, dtype=np.float64)
-    frames = w[:len(w) // 400 * 400].reshape(-1, 400)
-    if not len(frames):
-        return 1.0, -200.0
-    db = 10 * np.log10(np.maximum((frames ** 2).mean(1), 1e-20))
-    return float(np.mean(w == 0)), float(np.percentile(db, 5))
-
-
-def out_of_range(wave: np.ndarray) -> bool:
-    zero_share, floor = floor_stats(wave)
-    return zero_share > MAX_ZERO_SHARE or floor < MIN_FLOOR_DBFS
 
 
 class AudioAnalyzer(Analyzer):
@@ -65,11 +44,9 @@ class AudioAnalyzer(Analyzer):
         summary = Evidence(id="audio-summary", modality=self.modality, type="clip_score", t_start=rows[0][0],
                            t_end=rows[-1][1], measured_value=clip, source_model=MODEL_ID,
                            description_key="audio.synthetic_speech", raw_refs=refs)
-        quiet = out_of_range(wave)
-        return ModalityResult(modality=self.modality, status=Status.DEGRADED if quiet else Status.OK,
-                              status_reason=QUIET_REASON if quiet else None, raw_score=clip,
-                              reliability=0.0 if quiet else 1.0 if full else 0.6, evidence=[summary],
-                              model_id=MODEL_ID, score_semantics=SEMANTICS, details={**refs, "series": series})
+        return ModalityResult(modality=self.modality, status=Status.OK, raw_score=clip,
+                              reliability=1.0 if full else 0.6, evidence=[summary], model_id=MODEL_ID,
+                              score_semantics=SEMANTICS, details={**refs, "series": series})
 
 
 def build_audio_analyzer(checkpoint: str, device: Optional[str] = None) -> AudioAnalyzer:
