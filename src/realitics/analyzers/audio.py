@@ -37,7 +37,7 @@ class AudioAnalyzer(Analyzer):
             return self._na("audio track is silent or nearly silent")
         rows, clip = self.score(wave)
         if clip is None:
-            return self._na("less than 3 s of audio left after removing quiet stretches")
+            return self._na("audio too short to analyze")
         full = sum(1 for r in rows if not r[2])
         series = [{"t_start": a, "t_end": b, "padded": pad, "score": v} for a, b, pad, v in rows]
         refs = {"segments_analyzed": len(rows), "complete_segments": full}

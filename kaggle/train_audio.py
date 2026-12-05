@@ -9,7 +9,7 @@ Needs the FakeAVCeleb dataset (on Kaggle, or on Colab through colab/train_audio.
 
     !python /kaggle/temp/realitics/kaggle/train_audio.py
 
-Writes audio_cnn_v5.pt, calibration.yaml (validation-fitted) and scores.csv. If the visual evaluation's
+Writes audio_cnn_v4.pt, calibration.yaml (validation-fitted) and scores.csv. If the visual evaluation's
 scores.csv is attached, the face columns are merged and results.md gets the E1-E3 table; without it only the
 voice entry of the calibration is refitted. audio_export.zip bundles the outputs. Only validation numbers are
 printed: test results are read after the acceptance checks have passed.
@@ -88,9 +88,9 @@ def load_dataset():
 
 
 def augment(x, rng):
-    """A whole clip, both classes alike. x: float32."""
+    """One 3 s chunk, both classes alike. x: float32 (48000,)."""
     from scipy import signal
-    x = x[:len(x) // 800 * 800].astype(np.float64)                   # whole 10 ms and 25 ms frames
+    x = x.astype(np.float64)
     rms = np.sqrt(np.mean(x ** 2))
     if rms > 1e-6:
         x *= 10 ** (rng.uniform(-35, -15) / 20) / rms
@@ -115,9 +115,8 @@ def augment(x, rng):
         mag = np.abs(z)
         floor = np.percentile(mag, 10, axis=1, keepdims=True)
         gain = np.maximum(mag - rng.uniform(1, 3) * floor, 0.02 * mag) / (mag + 1e-12)
-        size = len(x)
-        x = signal.istft(z * gain, nperseg=512, noverlap=384)[1][:size]
-        x = np.pad(x, (0, size - len(x)))
+        x = signal.istft(z * gain, nperseg=512, noverlap=384)[1][:N]
+        x = np.pad(x, (0, N - len(x)))
     if rng.random() < 0.3:
         x = signal.sosfilt(signal.butter(8, rng.uniform(3500, 7000), "low", fs=16000, output="sos"), x)
     if rng.random() < 0.15:
@@ -126,23 +125,18 @@ def augment(x, rng):
 
 
 class Chunks:
-    """One item per full 3 s of training audio. In the order inference sees it: augment the whole clip
-    (standing in for whatever processed the recording), remove quiet frames, take 3 s, fix level and floor.
-    `epoch` changes the augmentation."""
+    """Augmented, conditioned full chunks. `epoch` changes the augmentation."""
 
-    def __init__(self, clips, labels):
-        self.clips, self.labels, self.epoch = clips, labels, 0
+    def __init__(self, waves, labels):
+        self.waves, self.labels, self.epoch = waves, labels, 0
 
     def __len__(self):
-        return len(self.clips)
+        return len(self.waves)
 
     def __getitem__(self, i):
         from realitics import nets
         rng = np.random.default_rng([SEED, self.epoch, i])
-        speech = nets.speech_only(augment(self.clips[i], rng))[0]
-        start = int(rng.integers(0, max(len(speech) - N, 0) + 1))
-        piece = speech[start:start + N]
-        return nets.condition_chunk(np.pad(piece, (0, N - len(piece))), len(piece)), self.labels[i]
+        return nets.condition_chunk(augment(self.waves[i], rng), N), self.labels[i]
 
 
 def label_of(row):
@@ -179,8 +173,8 @@ def main():
     train, labels = [], []
     for r, w in zip(rows, waves):
         if r["split"] == "train":
-            for _ in range(len(w) // N):                       # one item per full 3 s of the clip
-                train.append(w)
+            for a in range(0, len(w) - N + 1, N):
+                train.append(w[a:a + N])
                 labels.append(label_of(r))
     print(f"training chunks {len(train)} ({sum(labels)} synthetic); device {dev}", flush=True)
 
@@ -202,7 +196,7 @@ def main():
             right += int((out.argmax(1) == y).sum())
         print(f"audio epoch {epoch + 1}/{EPOCHS}: loss {total / len(data):.4f} accuracy {right / len(data):.3f} "
               f"{time.time() - t0:.0f} s", flush=True)
-        torch.save(copy.deepcopy(model.state_dict()), E.OUT / "audio_cnn_v5.pt")
+        torch.save(copy.deepcopy(model.state_dict()), E.OUT / "audio_cnn_v4.pt")
     model.eval()
     print("training done", flush=True)
     machine("after training")
@@ -239,7 +233,7 @@ def main():
         cal.modalities = {**{m: c for m, c in previous.modalities.items() if m is not Modality.AUDIO}, **cal.modalities}
     cal.caveat = previous.caveat
     cal.checkpoints = {**{k: v for k, v in previous.checkpoints.items() if k.startswith(("xception", "bilstm"))},
-                       "audio_cnn.pt": hashlib.sha256((E.OUT / "audio_cnn_v5.pt").read_bytes()).hexdigest()[:16]}
+                       "audio_cnn.pt": hashlib.sha256((E.OUT / "audio_cnn_v4.pt").read_bytes()).hexdigest()[:16]}
     text = ("# Written by kaggle/train_audio.py from the VALIDATION split. Do not edit by hand.\n"
             + yaml.safe_dump(cal.model_dump(mode="json"), sort_keys=False, width=1000))
     (E.OUT / "calibration.yaml").write_text(text, encoding="utf-8")
@@ -258,7 +252,7 @@ def main():
         (E.OUT / "results.md").write_text(ex.report_markdown(ex.per_modality(test, cal), variants, counts, source),
                                           encoding="utf-8")
     with zipfile.ZipFile(E.OUT / "audio_export.zip", "w", zipfile.ZIP_DEFLATED) as z:
-        for name in ("audio_cnn_v5.pt", "calibration.yaml", "scores.csv", "results.md"):
+        for name in ("audio_cnn_v4.pt", "calibration.yaml", "scores.csv", "results.md"):
             if (E.OUT / name).is_file():
                 z.write(E.OUT / name, name)
     print(f"export: audio_export.zip, {(E.OUT / 'audio_export.zip').stat().st_size} bytes")
