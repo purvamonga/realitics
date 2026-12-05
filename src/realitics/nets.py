@@ -23,6 +23,7 @@ SAMPLE_RATE, CHUNK_S = 16000, 3
 MEL_KWARGS = dict(sample_rate=SAMPLE_RATE, n_fft=1024, hop_length=256, n_mels=128, f_min=20, f_max=8000)
 # Without these three, the model learned digital silence instead of synthetic speech (docs/results.md).
 AUDIO_RMS, AUDIO_FLOOR_DB, AUDIO_TOP_DB = 0.1, 60, 80
+VAD_DBFS, VAD_FRAME = -45.0, 400          # 25 ms frames quieter than this are not analyzed
 
 
 class DeepfakeXception(nn.Module):
@@ -86,6 +87,15 @@ def visual_scores(faces: torch.Tensor, xception: nn.Module, bilstm: nn.Module, b
     return frame, float(torch.sigmoid(bilstm(seq, torch.tensor([seq.shape[1]])))[0])
 
 
+def speech_only(wave: np.ndarray):
+    """Drop quiet 25 ms frames. -> (remaining samples, their positions in the original)."""
+    w = np.asarray(wave, dtype=np.float32)
+    frames = w[:len(w) // VAD_FRAME * VAD_FRAME].reshape(-1, VAD_FRAME)
+    keep = np.sqrt(np.mean(np.square(frames, dtype=np.float64), axis=1)) >= 10 ** (VAD_DBFS / 20)
+    index = (np.flatnonzero(keep)[:, None] * VAD_FRAME + np.arange(VAD_FRAME)).ravel()
+    return w[index], index
+
+
 def condition_chunk(chunk: np.ndarray, real: int) -> np.ndarray:
     """One zero-padded 3 s chunk whose first `real` samples are audio -> a fixed level (-20 dBFS) with a faint
     noise floor 60 dB below it. Loudness, exact digital zeros and padding then carry no information.
@@ -108,14 +118,16 @@ def log_mel(chunks: torch.Tensor) -> torch.Tensor:
 
 
 def audio_chunks(wave: np.ndarray):
-    """Mono 16 kHz float waveform -> (list of (t_start, t_end, padded), tensor (N,1,128,T))."""
-    w, n = np.asarray(wave, dtype=np.float32), CHUNK_S * SAMPLE_RATE
+    """Mono 16 kHz float waveform -> (list of (t_start, t_end, padded), tensor (N,1,128,T)). Quiet frames are
+    removed first; times are positions in the original audio. Less than one chunk left: nothing to analyze."""
+    n = CHUNK_S * SAMPLE_RATE
+    speech, index = speech_only(wave)
     spans, chunks = [], []
-    for start in range(0, len(w), n):
-        piece = w[start:start + n]
+    for start in range(0, len(speech) if len(speech) >= n else 0, n):
+        piece = speech[start:start + n]
         real = len(piece)
         chunks.append(condition_chunk(np.pad(piece, (0, n - real)), real))
-        spans.append((start / SAMPLE_RATE, (start + real) / SAMPLE_RATE, real < n))
+        spans.append((index[start] / SAMPLE_RATE, (index[start + real - 1] + 1) / SAMPLE_RATE, real < n))
     return spans, log_mel(torch.from_numpy(np.stack(chunks))) if chunks else torch.empty(0)
 
 
@@ -126,7 +138,7 @@ def audio_scores(wave: np.ndarray, model: nn.Module):
     if not spans:
         return [], None
     p = torch.softmax(model(x.to(next(model.parameters()).device)), dim=1)[:, 1].cpu().tolist()
-    rows = [(*s, v) for s, v in zip(spans, p)]
+    rows = [(float(a), float(b), pad, v) for (a, b, pad), v in zip(spans, p)]
     full = [r[3] for r in rows if not r[2]] or p
     return rows, float(np.mean(full))
 
