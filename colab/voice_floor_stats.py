@@ -15,10 +15,10 @@ import evaluate as E  # noqa: E402
 import train_audio as T  # noqa: E402
 
 E.ensure_deps()
-from realitics import nets  # noqa: E402
+from realitics.analyzers.audio import floor_stats  # noqa: E402
 
 rows, waves = T.load_dataset()
-stats = [(E.clip_id(r), r["category"], r["split"], *nets.floor_stats(w))
+stats = [(E.clip_id(r), r["category"], r["split"], *floor_stats(w))
          for r, w in zip(rows, waves) if r["split"] != "train"]
 genuine = np.array([s[3:] for s in stats if s[2] == "val" and s[1] == "RealVideo-RealAudio"])
 max_zero, min_floor = float(np.percentile(genuine[:, 0], 99)), float(np.percentile(genuine[:, 1], 1))

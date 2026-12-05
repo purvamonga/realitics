@@ -219,6 +219,20 @@ was unavailable), and the private recording scored 0.704, flagged. Removing quie
   therefore fail through the rule itself, wherever processing creates digital silence.
 - No limit is widened afterwards, and there is no further candidate.
 
+#### Fallback C limits and who falls outside them
+
+From the 75 genuine validation clips: exact-zero share above 0.0097, or quiet-frame level below -62.3 dBFS.
+Recorded before the stress set or the private recording was run against them. Clips on which the voice would not vote:
+
+| Category | Validation | Test |
+|---|---|---|
+| Genuine video, genuine voice | 2/75 | 4/74 |
+| Fake video, genuine voice | 9/75 | 3/74 |
+| Genuine video, synthetic voice | 68/75 | 69/75 |
+| Fake video, synthetic voice | 53/75 | 54/75 |
+
+The rule therefore removes the voice vote from most synthetic-voice clips in this dataset.
+
 ## Run history
 
 | Notebook version | Outcome |
