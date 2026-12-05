@@ -5,12 +5,14 @@ genuine clip moved its score from 0.00 to 1.00. Here every augmentation is appli
 speech alike, and nets.condition_chunk fixes the level and noise floor in training and inference.
 Recipe, epochs and parameters were fixed before training; the last epoch is kept (no early stopping).
 
-Needs the FakeAVCeleb dataset and the output of the visual evaluation (scores.csv with the face columns):
+Needs the FakeAVCeleb dataset (on Kaggle, or on Colab through colab/train_audio.ipynb):
 
     !python /kaggle/temp/realitics/kaggle/train_audio.py
 
-Writes audio_cnn_v4.pt, calibration.yaml (validation-fitted), scores.csv and results.md (test split). Only
-validation numbers are printed: the test table is read after the acceptance checks have passed.
+Writes audio_cnn_v4.pt, calibration.yaml (validation-fitted) and scores.csv. If the visual evaluation's
+scores.csv is attached, the face columns are merged and results.md gets the E1-E3 table; without it only the
+voice entry of the calibration is refitted. audio_export.zip bundles the outputs. Only validation numbers are
+printed: test results are read after the acceptance checks have passed.
 """
 import copy
 import csv
@@ -21,6 +23,7 @@ import random
 import subprocess
 import sys
 import time
+import zipfile
 from collections import Counter
 from pathlib import Path
 
@@ -199,16 +202,16 @@ def main():
     machine("after training")
 
     found = glob.glob(f"{E.INPUT}/**/scores.csv", recursive=True)
-    assert found, "attach the dataset holding the visual evaluation's scores.csv"
-    visual = {r["id"]: r for r in csv.DictReader(open(found[0], newline="", encoding="utf-8"))}
+    visual = {r["id"]: r for r in csv.DictReader(open(found[0], newline="", encoding="utf-8"))} if found else None
     scored = []
     for r, w in zip(rows, waves):
         cid = E.clip_id(r)
-        if r["split"] == "train" or cid not in visual:
+        if r["split"] == "train" or (visual is not None and cid not in visual):
             continue
-        rec = {"id": cid, "category": r["category"], "identity": r["identity"], "split": r["split"],
-               "multiple_faces": visual[cid].get("multiple_faces", "")}
-        rec.update({k: v for k, v in visual[cid].items() if k.startswith("visual") and not k.endswith("_why")})
+        rec = {"id": cid, "category": r["category"], "identity": r["identity"], "split": r["split"]}
+        if visual is not None:
+            rec["multiple_faces"] = visual[cid].get("multiple_faces", "")
+            rec.update({k: v for k, v in visual[cid].items() if k.startswith("visual") and not k.endswith("_why")})
         silent = len(w) == 0 or float(np.sqrt(np.mean(np.square(w, dtype=np.float64)))) < SILENCE_RMS
         spans, clip = ([], None) if silent else nets.audio_scores(w, model)
         if clip is None:
@@ -217,32 +220,42 @@ def main():
             rec.update(audio_status="OK", audio_raw=clip, audio_rel=1.0 if any(not s[2] for s in spans) else 0.6)
         scored.append(rec)
 
-    mods = [Modality.VISUAL, Modality.VISUAL_TEMPORAL, Modality.AUDIO]
     val = [r for r in scored if r["split"] == "val"]
     test = [r for r in scored if r["split"] == "test"]
     previous = load_calibration(E.ROOT / "configs" / "calibration.yaml")
     source = ("rashikasehgal/realitics-fakeavceleb-2000 validation split; visual model: retrained on the FakeAVCeleb "
               "train split (in-domain); voice model: retrained with symmetric augmentation")
-    cal = ex.fit_calibration(val, mods, source)
+    mods = [Modality.VISUAL, Modality.VISUAL_TEMPORAL, Modality.AUDIO]
+    if visual is not None:
+        cal = ex.fit_calibration(val, mods, source)
+    else:       # face entries are unchanged; the voice shares the same false-alarm budget with the two of them
+        cal = ex.fit_calibration(val, [Modality.AUDIO], source, voting=len(mods))
+        cal.modalities = {**{m: c for m, c in previous.modalities.items() if m is not Modality.AUDIO}, **cal.modalities}
     cal.caveat = previous.caveat
     cal.checkpoints = {**{k: v for k, v in previous.checkpoints.items() if k.startswith(("xception", "bilstm"))},
                        "audio_cnn.pt": hashlib.sha256((E.OUT / "audio_cnn_v4.pt").read_bytes()).hexdigest()[:16]}
     text = ("# Written by kaggle/train_audio.py from the VALIDATION split. Do not edit by hand.\n"
             + yaml.safe_dump(cal.model_dump(mode="json"), sort_keys=False, width=1000))
     (E.OUT / "calibration.yaml").write_text(text, encoding="utf-8")
-
-    base = load_fusion(E.ROOT / "configs" / "fusion.yaml").decision
-    variants = {}
-    for name, wanted in ex.VARIANTS.items():
-        if not set(wanted) <= set(mods):
-            continue
-        c = ex.fit_calibration(val, wanted, source)
-        variants[name] = ex.evaluate_variant(test, wanted, c, base)
-        variants[name]["val_fpr"] = ex.evaluate_variant(val, wanted, c, base)["fpr"]
-    counts = Counter(f"{r['split']}/{r['category']}" for r in scored)
-    (E.OUT / "results.md").write_text(ex.report_markdown(ex.per_modality(test, cal), variants, counts, source),
-                                      encoding="utf-8")
     E.write_csv(E.OUT / "scores.csv", scored)
+
+    if visual is not None:
+        base = load_fusion(E.ROOT / "configs" / "fusion.yaml").decision
+        variants = {}
+        for name, wanted in ex.VARIANTS.items():
+            if not set(wanted) <= set(mods):
+                continue
+            c = ex.fit_calibration(val, wanted, source)
+            variants[name] = ex.evaluate_variant(test, wanted, c, base)
+            variants[name]["val_fpr"] = ex.evaluate_variant(val, wanted, c, base)["fpr"]
+        counts = Counter(f"{r['split']}/{r['category']}" for r in scored)
+        (E.OUT / "results.md").write_text(ex.report_markdown(ex.per_modality(test, cal), variants, counts, source),
+                                          encoding="utf-8")
+    with zipfile.ZipFile(E.OUT / "audio_export.zip", "w", zipfile.ZIP_DEFLATED) as z:
+        for name in ("audio_cnn_v4.pt", "calibration.yaml", "scores.csv", "results.md"):
+            if (E.OUT / name).is_file():
+                z.write(E.OUT / name, name)
+    print(f"export: audio_export.zip, {(E.OUT / 'audio_export.zip').stat().st_size} bytes")
 
     usable = [r for r in val if r["audio_raw"] != ""]
     auc = roc_auc_score([label_of(r) for r in usable], [r["audio_raw"] for r in usable])

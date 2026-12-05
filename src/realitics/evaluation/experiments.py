@@ -66,7 +66,9 @@ def real_threshold(manipulated: np.ndarray, budget: float = FPR_BUDGET) -> float
     return float(max(0.0, np.nextafter(asc[allowed], -1.0)))
 
 
-def fit_calibration(val_rows: list[dict], modalities: list[Modality], source: str) -> Calibration:
+def fit_calibration(val_rows: list[dict], modalities: list[Modality], source: str,
+                    voting: int | None = None) -> Calibration:
+    """voting: how many modalities share the false-alarm budget; counted from the gates when None."""
     fits = {}
     for m in modalities:
         raw, y, sub = _data(val_rows, m)
@@ -76,7 +78,7 @@ def fit_calibration(val_rows: list[dict], modalities: list[Modality], source: st
         p = 1 / (1 + np.exp(-np.clip(a * raw + b, -60, 60)))
         auc = float(roc_auc_score(y, p))
         fits[m] = dict(a=a, b=b, p=p, y=y, sub=sub, auc=auc, gate=auc >= MIN_AUC)
-    voting = max(1, sum(f["gate"] for f in fits.values()))
+    voting = voting or max(1, sum(f["gate"] for f in fits.values()))
     out = {}
     for m, f in fits.items():
         genuine = f["p"][np.array([r["category"] == REAL for r in f["sub"]])]
