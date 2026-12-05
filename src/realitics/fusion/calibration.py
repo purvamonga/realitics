@@ -89,8 +89,7 @@ def calibrate(results: list[ModalityResult], cal: Optional[Calibration]) -> list
             continue
         score = c.apply(r.raw_score)
         evidence = list(r.evidence)
-        # a voice result that cannot vote must not list flagged segments either
-        if r.modality in SERIES_KEY and not (r.modality is Modality.AUDIO and r.status is Status.DEGRADED):
+        if r.modality in SERIES_KEY:
             key, kind = SERIES_KEY[r.modality]
             for k, s in enumerate(r.details.get("series", [])):
                 # a zero-padded tail chunk scores high on genuine audio and is not part of the clip score
