@@ -2,7 +2,8 @@
 
 Measured on Kaggle (private notebook `realitics-evaluate`) with the dataset
 `rashikasehgal/realitics-fakeavceleb-2000`. Calibration and thresholds were fitted on the validation split;
-the tables report the test split. Train, validation and test share no identity. Duplicate clips were removed
+the tables report the test split. The voice model was later retrained on Google Colab (see the voice section
+below). Train, validation and test share no identity. Duplicate clips were removed
 (1996 of 2000 remain: 300 validation clips, 298 test clips).
 
 ## The face model does not transfer between datasets
@@ -22,7 +23,9 @@ recording style and face cropping appear in training and test. It is not evidenc
 |---|---|---|---|---|---|---|---|
 | Face, frames (label: face manipulated) | 297 | 1.000 | 1.000 | 1.000 | 0.020 | 0.002 | 0.000 |
 | Face over time | 297 | 1.000 | 1.000 | 1.000 | 0.020 | 0.003 | 0.000 |
-| Voice (label: voice synthetic) | 298 | 0.998 | 0.999 | 0.993 | 0.041 | 0.017 | 0.017 |
+| Voice, retrained (label: voice synthetic) | 298 | 0.993 | 0.997 | 0.960 | 0.027 | 0.027 | 0.029 |
+
+The earlier voice model, now replaced, measured AUC 0.998 (validation 0.999), recall 0.993, FPR 0.041.
 
 ## Does adding modalities help? Any manipulation versus genuine (test)
 
@@ -32,7 +35,8 @@ recording style and face cropping appear in training and test. It is not evidenc
 |---|---|---|---|---|---|---|---|---|
 | E1 face frames only | 0.809 | 0.980 | 0.665 (0.601-0.724) | 0.793 | 0.041 (0.014-0.113) | 0.321 | 0.020 | 0.743 |
 | E2 + face over time | 0.809 | 0.980 | 0.670 (0.606-0.728) | 0.796 | 0.041 (0.014-0.113) | 0.317 | 0.020 | 0.747 |
-| E3 + voice | 0.999 | 0.974 | 0.996 (0.975-0.999) | 0.985 | 0.081 (0.038-0.166) | 0.004 | 0.010 | 0.976 |
+| E3 + voice (retrained) | 0.997 | 0.974 | 0.991 (0.968-0.998) | 0.982 | 0.081 (0.038-0.166) | 0.009 | 0.010 | 0.973 |
+| E3 with the earlier voice model (replaced) | 0.999 | 0.974 | 0.996 (0.975-0.999) | 0.985 | 0.081 (0.038-0.166) | 0.004 | 0.010 | 0.976 |
 | E4 + lip-sync | same as E3: lip-sync did not qualify to vote (see below) | | | | | | | |
 
 Share of test clips flagged `LIKELY_FAKE`, by category (video-audio):
@@ -41,7 +45,7 @@ Share of test clips flagged `LIKELY_FAKE`, by category (video-audio):
 |---|---|---|---|---|
 | E1 | 0.987 | 1.000 | 0.013 | 0.041 |
 | E2 | 0.987 | 1.000 | 0.027 | 0.041 |
-| E3 | 0.987 | 1.000 | 0.987 | 0.081 |
+| E3 | 1.000 | 1.000 | 0.973 | 0.081 |
 
 Confusion counts:
 
@@ -49,23 +53,24 @@ Confusion counts:
 |---|---|---|
 | E1 | 3 / 68 / 3 | 149 / 72 / 3 |
 | E2 | 3 / 68 / 3 | 150 / 71 / 3 |
-| E3 | 6 / 65 / 3 | 223 / 1 / 0 |
+| E3 | 6 / 65 / 3 | 222 / 2 / 0 |
 
 ## Reading these numbers
 
 - **Multimodal evidence helps here, for a clear reason.** A face-only system cannot see a synthetic voice over a
-  genuine face: it flags 1% of those clips and calls most of them real. Adding the voice analysis flags 99%.
+  genuine face: it flags 1% of those clips and calls most of them real. Adding the voice analysis flags 97%. How
+  much of that is the dataset's silence trait rather than synthetic speech is not known (see the voice section).
 - **It has a cost.** Genuine clips wrongly flagged rose from 4% to 8% (3 to 6 of 74). The intervals overlap.
   Thresholds were set so that at most 1 of the 75 genuine validation clips per analysis is flagged, which bounds
   the combined validation rate at 3 of 75 (4%). The 8% on test is the gap between validation and test.
 - **The temporal model adds almost nothing** over the frame model on this data (one more clip detected).
 - **Thresholds are very aggressive**, because validation separation is nearly perfect. In raw model scores a
-  clip is flagged from about 0.085 (face frames), 0.002 (face over time) and 0.24 (voice). The "clear" and
+  clip is flagged from about 0.085 (face frames), 0.002 (face over time) and 0.524 (voice). The "clear" and
   "flag" thresholds coincide, so no single analysis can come out inconclusive. One analysis is enough for
   `LIKELY_FAKE`. **This calibration was validated on FakeAVCeleb-style clips only.** Outside them only the small
   check below has been run.
-- The voice model was early-stopped on this validation split, so its calibration is slightly optimistic. Its
-  test split was not used in training.
+- The retrained voice model kept its last training epoch (no early stopping). The release choice among candidates
+  used validation and the stress set below, never the test split.
 - Fake clips may borrow a donor identity from another split; splits are disjoint by target identity only.
 - E5 (cross-modal comparison) never votes, so it cannot change these numbers.
 
@@ -87,7 +92,7 @@ By category against genuine clips (validation and test pooled, descriptive only)
 
 The plan fixed a bar of 0.75 validation AUC for an analysis to vote. Lip-sync misses it narrowly (0.745), so it
 is shown but does not vote, and E4 equals E3. The bar was not moved after seeing the number. It is a weak
-signal here, and with the voice analysis already missing only 1 of 224 manipulated test clips there was little
+signal here, and with the voice analysis already missing only 2 of 224 manipulated test clips there was little
 left for it to add.
 
 The quality gate originally required 40 speech windows, which no short clip can reach. It was lowered to 10
@@ -110,7 +115,8 @@ an accuracy measurement: the sample is tiny, and the FakeAVCeleb-style clips may
 | `id06807_..._wavtolip` | lip-synced fake | `LIKELY_FAKE` (face and voice) |
 | `585_599` | FaceForensics++-style face swap, 1280x720, no audio | `LIKELY_FAKE` (face) |
 
-The last clip is the only one of these five from outside FakeAVCeleb, and it is manipulated.
+The last clip is the only one of these five from outside FakeAVCeleb, and it is manipulated. Re-run on 2026-12-05
+with the retrained voice model: all five verdicts unchanged.
 
 ## False-alarm check on outside footage
 
@@ -128,8 +134,11 @@ first 10 seconds of each clip.
 |---|---|---|
 | Face frames, mean | 0.0002 to 0.037 | 0.085 |
 | Face over time | 0.0005 to 0.0006 | 0.002 |
-| Voice | 0.003 to 0.079 | 0.24 |
+| Voice, retrained | 0.10 to 0.26 | 0.524 |
 
+- Re-run on 2026-12-05 with the retrained voice model: verdicts unchanged. Its scores on these genuine clips are
+  higher than the earlier model's (which gave 0.003 to 0.079 against a flag level of 0.24), up to half the new
+  flag level. These nine clips were also part of the stress set used to choose the voice model.
 - No false alarm in nine clips is encouraging, not a rate. Even nine independent clips would leave a 95% upper
   bound near 30%, and these share one creator and recording style.
 - Single frames or audio segments did cross the clip-level thresholds in some genuine clips (for example one
@@ -138,10 +147,10 @@ first 10 seconds of each clip.
   shown as a flagged segment. It never counted toward the clip score. It is no longer flagged.
 - No manipulated footage in this style was tested, so nothing here measures how many such fakes would be caught.
 
-## Known fault: the voice analysis reacts to silence, not to synthetic speech
+## Voice: the earlier model reacted to silence, not to synthetic speech
 
 A genuine personal recording was judged `LIKELY_FAKE`, raised by the voice analysis alone; both face analyses
-found nothing. Its audio has near-silent, noise-gated pauses. Experiments with the released voice model:
+found nothing. Its audio has near-silent, noise-gated pauses. Experiments with that earlier voice model:
 
 | Experiment (clip score; flags from about 0.24) | Result |
 |---|---|
@@ -155,14 +164,14 @@ found nothing. Its audio has near-silent, noise-gated pauses. Experiments with t
 | the same, quietest 15% silenced | 11 flagged |
 
 The model learned that FakeAVCeleb's synthetic voices have digitally silent gaps and its genuine ones have
-background noise. **The voice test AUC of 0.998, and the gain from adding voice in the table above, are
-inflated by this shortcut by an unknown amount.** Recordings that used noise suppression or editing are at risk
+background noise. **The earlier model's voice test AUC of 0.998, and the gain from adding voice with it, were
+inflated by this shortcut by an unknown amount.** Recordings that used noise suppression or editing were at risk
 of a false `LIKELY_FAKE`.
 
 The speakers of the four demo clips used in earlier local checks are in the training split, so those checks are
 weaker evidence than a held-out test.
 
-### Fix in progress (branch `fix-voice-shortcut`, not released)
+### Fix attempts and release
 
 An advisor review and a three-member model council fixed the acceptance checks in advance: the private recording
 must not be flagged; genuine clips must survive the processing above; synthetic voices must stay flagged;
@@ -193,7 +202,7 @@ audio 72/75, fake video with real audio 1/75, genuine 1/75. Raw flag threshold 0
   thresholds coincide.
 - Both genuine FakeAVCeleb demo clips are identical files in the training split, and the speakers of the two
   synthetic demos are in it too. The outside-footage evidence is the nine vlog clips (genuine only).
-- Candidate D's test-split numbers have not been read; the test split is evaluated once, for whatever ships.
+- Candidate D's test-split numbers were not read until it was chosen for release (below).
 
 #### Candidate D′, fixed before running
 
@@ -245,8 +254,21 @@ The rule therefore removes the voice vote from most synthetic-voice clips in thi
 Full system with the rule: both synthetic demos and one face-swap clip are still LIKELY_FAKE on the face alone;
 two genuine clips checked are LIKELY_REAL. The test split has not been scored.
 
-**No candidate passed all the checks, and there is no further candidate. Nothing from this branch has been
-released; `main` still runs the earlier voice model with the fault described above.**
+**No candidate passed all the checks, and there is no further candidate.**
+
+#### Release decision (2026-12-05)
+
+The project owner chose to release **model D without the rule**, knowing that it does not pass the genuine stress
+check: 1 of 55 cases is flagged. That is an accepted exception, not a pass. The rule's code was removed.
+
+Test split, scored once for model D: voice flagged fake-fake 71/75, real video with fake audio 73/75, fake video
+with real audio 1/74, genuine 3/74. Full-system figures are in the tables above.
+
+- The voice figures are probably still flattering. 69 of 75 and 54 of 75 synthetic-voice test clips fall outside
+  the genuine limits measured for the rule, against 4 of 74 genuine ones, so this dataset cannot separate
+  recognising synthetic speech from recognising its silence.
+- The private recording is judged `LIKELY_REAL` by a narrow margin (0.518 against 0.524). A re-encoded copy could
+  fall on the other side.
 
 ## Run history
 
